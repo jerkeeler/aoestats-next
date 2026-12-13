@@ -5,11 +5,11 @@
 Run the following commands from `backend` with `DATABASE_URL` set to the application database. Use the maintenance account. The web login only needs permission to read the patch calendar.
 
 ```sh
-uv run python db.py
-uv run python patches.py --discover --backfill
+uv run python -m aoestats.db.schema
+uv run python -m scripts.patches --discover --backfill
 ```
 
-In Docker, the init service upgrades the schema. Use the same Compose files as the application to run `age2_stack exec -T maintenance /app/.venv/bin/python patches.py --discover --backfill` after initialization.
+In Docker, the init service upgrades the schema. Use the same Compose files as the application to run `age2_stack exec -T maintenance /app/.venv/bin/python -m scripts.patches --discover --backfill` after initialization.
 
 For a historical restore, load the PostgreSQL dump and run the migration before discovery. The migration preserves the assigned patch number and publication status, and projects the old notes link and description. Redux did not retain the Relic game mod ID in its raw match model. Carry over the recent collector's inbox and matches before the final backfill. Keep the historical Parquet archive separate.
 
@@ -19,7 +19,7 @@ The first backfill reads game mods from the existing inbox. It can rewrite many 
 
 - Beat schedules `jobs.detect_patches` at 00:10, 06:10, 12:10 and 18:10 UTC on the maintenance queue. It checks the [official Age of Empires news feed](https://www.ageofempires.com/wp-json/wp/v2/posts?search=Age+of+Empires+II&search_columns%5B%5D=post_title&per_page=100&_fields=title%2Cdate_gmt%2Clink&page=1) for numbered Age II Definitive Edition updates, patches and hotfixes. Previews, franchise announcements and other games are ignored. The command-line `--discover` flag checks all pages.
 - A new official release is staged with its notes URL, title, UTC publication time and date. Publication time is an estimate of the rollout unless an operator supplies an exact start. Existing release dates, links, descriptions, publication decisions and assigned game mods are retained.
-- Every 15 minutes, `jobs.sync_patches` looks for newly observed builds in ranked games. It continues when the news feed is unavailable. The standalone ladder collector can use the same calendar, but only Beat schedules automatic checks. Run `uv run python patches.py` for a manual build check.
+- Every 15 minutes, `jobs.sync_patches` looks for newly observed builds in ranked games. It continues when the news feed is unavailable. The standalone ladder collector can use the same calendar, but only Beat schedules automatic checks. Run `uv run python -m scripts.patches` for a manual build check.
 - Each patch can own one unique `gamemod_id`. The detector considers when each ID was first observed, excludes previously claimed IDs and uses the highest candidate during the release window. This follows AoM's default when several IDs are available. The UTC release day accommodates notes appearing a little after the new build. A release may include several unannounced hotfix builds. Review the assignments below after a historical import, especially for sparse periods.
 - A known game mod takes precedence over the calendar. For other matches, use the latest release whose start is at or before match start. Date-only entries fall back to 00:00 UTC, with the next release as the exclusive end. New matches without a covering release remain unassigned. A later calendar update reconciles them. Historical matches marked `patch_locked` retain their imported assignment.
 - Newly discovered official releases publish when their build has an eligible ranked game. A single game is evidence of a build, not a statistically strong sample. The frontend can warn about small samples. Explicitly staged or unpublished manual releases stay under operator control.
@@ -44,7 +44,7 @@ group by g.gamemod_id, g.patch order by max(g.started) desc;
 The second query includes timestamp fallbacks. Check unannounced hotfixes and locked historical assignments before changing anything. Use a reviewed build ID and exact UTC time if available. To create or change an entry, supply the corresponding values in the environment and run the following command.
 
 ```sh
-uv run python patches.py --number "$PATCH_NUMBER" --start "$START_UTC" \
+uv run python -m scripts.patches --number "$PATCH_NUMBER" --start "$START_UTC" \
   --url "$OFFICIAL_NEWS_URL" --description "$TITLE" --gamemod-id "$GAME_MOD" --published
 ```
 

@@ -35,7 +35,7 @@ services:
   init:
     build: ./backend
     <<: *process
-    command: ["/app/.venv/bin/python","bootstrap.py"]
+    command: ["/app/.venv/bin/python","-m","scripts.setup.bootstrap"]
     environment:
       <<: *data
       WEB_DB_PASSWORD: ${WEB_DB_PASSWORD:?Set WEB_DB_PASSWORD in .env}
@@ -47,7 +47,7 @@ services:
     environment:
       <<: *data
       REQUIRE_MATCH_PROVIDER: "1"
-    command: ["/app/.venv/bin/python","-m","celery","-A","jobs:app","worker","-Q","high_priority","-c","${MATCH_WORKERS:-2}","-l","INFO"]
+    command: ["/app/.venv/bin/python","-m","celery","-A","aoestats.workers.jobs:app","worker","-Q","high_priority","-c","${MATCH_WORKERS:-2}","-l","INFO"]
   maintenance:
     <<: *process
     environment:
@@ -55,14 +55,14 @@ services:
       DUMP_DIR: /exports
       REQUIRE_MATCH_PROVIDER: "1"
     volumes: ["weekly:/exports"]
-    command: ["/app/.venv/bin/python","-m","celery","-A","jobs:app","worker","-Q","maintenance","-c","1","-l","INFO"]
+    command: ["/app/.venv/bin/python","-m","celery","-A","aoestats.workers.jobs:app","worker","-Q","maintenance","-c","1","-l","INFO"]
   beat:
     <<: *process
-    command: ["/app/.venv/bin/python","-m","celery","-A","jobs:app","beat","-s","/tmp/celerybeat","-l","INFO"]
+    command: ["/app/.venv/bin/python","-m","celery","-A","aoestats.workers.jobs:app","beat","-s","/tmp/celerybeat","-l","INFO"]
   lobby:
     <<: *process
     profiles: [live]
-    command: ["/app/.venv/bin/python","lobbies.py"]
+    command: ["/app/.venv/bin/python","-m","aoestats.workers.lobbies"]
     environment:
       <<: *data
       APP_BINARY_CHECKSUM: ${AGE2_APP_BINARY_CHECKSUM:--1}
@@ -71,7 +71,7 @@ services:
       LOBBY_PAGE_SIZE: ${LOBBY_PAGE_SIZE:-200}
       LOBBY_MAX_PAGES: ${LOBBY_MAX_PAGES:-100}
     healthcheck:
-      test: ["CMD","/app/.venv/bin/python","lobbies.py","--health"]
+      test: ["CMD","/app/.venv/bin/python","-m","aoestats.workers.lobbies","--health"]
       interval: 30s
       timeout: 6s
       retries: 3

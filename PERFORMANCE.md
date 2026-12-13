@@ -16,20 +16,20 @@ The direct and precomputed queries returned equal civilization counts, picks and
 
 ## Design
 
-For integer boundaries, `low < elo <= high` is equivalent to `low < ceil(elo) <= high`. Store the original floating-point match Elo and summarize at that integer ceiling. This retains every requested integer split, including fractional team averages. The initial build took 141 seconds for 3,150,292 rows occupying 487 MB with the unique index. New matches enter pending_game atomically with their seats. A transaction consumes the queue, adds summary counts and changes the Redis key version. A failed refresh rolls back the queue deletion. Catalog changes invalidate cached data on the next db.py run. The cache is optional, limited to 128 MB locally, with five-minute TTLs.
+For integer boundaries, `low < elo <= high` is equivalent to `low < ceil(elo) <= high`. Store the original floating-point match Elo and summarize at that integer ceiling. This retains every requested integer split, including fractional team averages. The initial build took 141 seconds for 3,150,292 rows occupying 487 MB with the unique index. New matches enter pending_game atomically with their seats. A transaction consumes the queue, adds summary counts and changes the Redis key version. A failed refresh rolls back the queue deletion. Catalog changes invalidate cached data on the next schema initialization. The cache is optional, limited to 128 MB locally, with five-minute TTLs.
 
-The fast path covers ranked lists and overview, custom Elo bands and unfiltered patch comparisons. Map-filtered civilization statistics, matchup details and tournaments still use match rows. The first request for a complex detail page needs separate profiling on real history. The Node pool has a 30-second query timeout. Use `uv run python summary.py` after bulk corrections to existing games. It locks game against writes for the rebuild. Plan disk space for indexes, sort spill, WAL and backups. The local benchmark database is aoe_bench.
+The fast path covers ranked lists and overview, custom Elo bands and unfiltered patch comparisons. Map-filtered civilization statistics, matchup details and tournaments still use match rows. The first request for a complex detail page needs separate profiling on real history. The Node pool has a 30-second query timeout. Use `uv run python -m aoestats.db.summary` after bulk corrections to existing games. It locks game against writes for the rebuild. Plan disk space for indexes, sort spill, WAL and backups. The local benchmark database is aoe_bench.
 
 ## Reproduce in a fresh database
 
 Run in backend with DATABASE_URL pointing at an empty database ending in _bench. The input tables are unlogged and only contain columns needed by this benchmark. Do not point a collector here.
 
 ```sh
-psql "$DATABASE_URL" -f bench.sql
-uv run python bench.py
-uv run python db.py
+psql "$DATABASE_URL" -f scripts/benchmarks/bench.sql
+uv run python -m scripts.benchmarks.bench
+uv run python -m aoestats.db.schema
 psql "$DATABASE_URL" -c 'insert into patch select i,current_date-(10-i),true from generate_series(1,10)i'
 (cd ../frontend && npm run build && HOST=127.0.0.1 PORT=5276 REDIS_URL=redis://127.0.0.1:56382 node build)
 ```
 
-In another terminal run `cd backend && uv run python bench_http.py`. Use a fresh stats_state version for a cache miss. The SQL script seeds its random generator. Timings vary with host load.
+In another terminal run `cd backend && uv run python -m scripts.benchmarks.bench_http`. Use a fresh stats_state version for a cache miss. The SQL script seeds its random generator. Timings vary with host load.

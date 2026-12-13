@@ -27,7 +27,7 @@ def send(self, request, **kwargs):
         data = [[0], rows[start : start + 2], []]
     elif path.endswith("/getMatchHistory"):
         assert request.url.params["matchIDs"] == "[777001]"
-        match = json.loads(Path("/app/sample.json").read_text())
+        match = json.loads(Path(__file__).with_name("sample.json").read_text())
         match["matchhistoryreportresults"].append(
             {"profile_id": 7002, "civilization_id": 555, "teamid": 1, "resulttype": 0}
         )
