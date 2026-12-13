@@ -1,0 +1,93 @@
+x-process: &process
+  image: aoestats-data:local
+  user: "10001:10001"
+  restart: unless-stopped
+  environment: &data
+    DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres/aoe
+    CELERY_BROKER_URL: redis://broker:6379/0
+    PYTHONUNBUFFERED: "1"
+    PAGES_PER_LADDER: ${PAGES_PER_LADDER:-1}
+    LADDERS: ${LADDERS:-3,4,13,14,1,2,15,16}
+  depends_on:
+    init: {condition: service_completed_successfully}
+    broker: {condition: service_healthy}
+
+services:
+  postgres:
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U postgres -d aoe"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+  redis:
+    restart: unless-stopped
+  broker:
+    image: redis:7-alpine
+    command: ["redis-server","--appendonly","yes","--maxmemory-policy","noeviction"]
+    volumes: ["broker:/data"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD","redis-cli","ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  init:
+    build: ./backend
+    <<: *process
+    command: ["/app/.venv/bin/python","bootstrap.py"]
+    environment:
+      <<: *data
+      WEB_DB_PASSWORD: ${WEB_DB_PASSWORD:?Set WEB_DB_PASSWORD in .env}
+    restart: "no"
+    depends_on:
+      postgres: {condition: service_healthy}
+  priority:
+    <<: *process
+    environment:
+      <<: *data
+      REQUIRE_MATCH_PROVIDER: "1"
+    command: ["/app/.venv/bin/python","-m","celery","-A","jobs:app","worker","-Q","high_priority","-c","${MATCH_WORKERS:-2}","-l","INFO"]
+  maintenance:
+    <<: *process
+    environment:
+      <<: *data
+      DUMP_DIR: /exports
+      REQUIRE_MATCH_PROVIDER: "1"
+    volumes: ["weekly:/exports"]
+    command: ["/app/.venv/bin/python","-m","celery","-A","jobs:app","worker","-Q","maintenance","-c","1","-l","INFO"]
+  beat:
+    <<: *process
+    command: ["/app/.venv/bin/python","-m","celery","-A","jobs:app","beat","-s","/tmp/celerybeat","-l","INFO"]
+  lobby:
+    <<: *process
+    profiles: [live]
+    command: ["/app/.venv/bin/python","lobbies.py"]
+    environment:
+      <<: *data
+      APP_BINARY_CHECKSUM: ${AGE2_APP_BINARY_CHECKSUM:--1}
+      DATA_CHECKSUM: ${AGE2_DATA_CHECKSUM:--1}
+      LOBBY_POLL_SECONDS: ${LOBBY_POLL_SECONDS:-5}
+      LOBBY_PAGE_SIZE: ${LOBBY_PAGE_SIZE:-200}
+      LOBBY_MAX_PAGES: ${LOBBY_MAX_PAGES:-100}
+    healthcheck:
+      test: ["CMD","/app/.venv/bin/python","lobbies.py","--health"]
+      interval: 30s
+      timeout: 6s
+      retries: 3
+  web:
+    image: aoestats-web:local
+    build: ./frontend
+    volumes: ["weekly:/exports:ro"]
+    restart: unless-stopped
+    ports: ["127.0.0.1:${WEB_PORT:-5375}:3000"]
+    environment:
+      DATABASE_URL: postgresql://aoestats_web:${WEB_DB_PASSWORD:?Set WEB_DB_PASSWORD in .env}@postgres/aoe
+      REDIS_URL: redis://redis:6379/0
+      DUMP_DIR: /exports
+    depends_on:
+      init: {condition: service_completed_successfully}
+      redis: {condition: service_started}
+volumes:
+  weekly:
+  broker:

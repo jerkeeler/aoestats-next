@@ -1,0 +1,17 @@
+# Only for a separate, empty Compose project. Deny outbound traffic.
+networks:
+  default:
+    internal: true
+x-fixture: &fixture
+  volumes: ["./tests/live:/fixture:ro"]
+  environment:
+    PYTHONPATH: /fixture
+services:
+  priority: *fixture
+  maintenance: *fixture
+  lobby:
+    <<: *fixture
+    environment:
+      PYTHONPATH: /fixture
+      LOBBY_PAGE_SIZE: "2"
+      LOBBY_POLL_SECONDS: "1"

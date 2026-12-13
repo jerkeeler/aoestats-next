@@ -1,0 +1,473 @@
+<script lang="ts">
+  import '../../app.css';
+  import Backups from '../../lib/Backups.svelte';
+  import Crest from '../../lib/Crest.svelte';
+  import MapPicker from '../../lib/MapPicker.svelte';
+  import HeatMap from '../../lib/HeatMap.svelte';
+  import Elo from '../../lib/Elo.svelte';
+  import Duration from '../../lib/Duration.svelte';
+  import DetailSummary from '../../lib/DetailSummary.svelte';
+  import Highlights from '../../lib/Highlights.svelte';
+  import PatchHistory from '../../lib/PatchHistory.svelte';
+  import Insights from '../../lib/Insights.svelte';
+  import Search from '../../lib/Search.svelte';
+  import Presets from '../../lib/Presets.svelte';
+  import PatchNews from '../../lib/PatchNews.svelte';
+  import { origin, modeTitle, rankedQuery, selectionTitle, longDate } from '../../lib/navigation';
+  import Table from '../../lib/Table.svelte';
+  import { titles, label, displayName } from '../../lib/filters';
+  import { navigating, page } from '$app/state';
+  import { onMount } from 'svelte';
+  let { data } = $props();
+  let f = $derived(data.f);
+  let base = $derived(data.slug ? '/tournaments/' + encodeURIComponent(data.slug) : '');
+  let query = $derived(data.ranked ? rankedQuery(f) : page.url.search);
+  let drill = $derived(
+    data.ranked && data.page === 'maps' && data.detail ? rankedQuery(f, data.detail) : query,
+  );
+  let context = $derived(data.ranked ? selectionTitle(f) : '');
+  let theme = $state('system');
+  onMount(() => {
+    theme = localStorage.getItem('aoe-theme') || 'system';
+  });
+  const links = ['civs', 'maps', 'insights'];
+  let home = $derived(data.ranked && data.page === 'civs' && !data.detail);
+  let expanded = $state(false);
+  let title = $derived(
+    data.detail
+      ? displayName(data.detail)
+      : data.event && data.page === 'overview'
+        ? data.event.name
+        : data.page === 'overview'
+          ? 'Civilizations'
+          : titles[data.page],
+  );
+  let pageTitle = $derived([title, context, 'aoestats'].filter(Boolean).join(' · '));
+  let description = $derived(
+    data.ranked
+      ? 'Explore Age of Empires II ranked ' +
+          title +
+          ' statistics across ' +
+          data.matches.toLocaleString('en-US') +
+          (data.matches === 1 ? ' match. ' : ' matches. ') +
+          context +
+          '. Compare pick rates, win rates and matchups.'
+      : title +
+          ' on aoestats. Explore ranked Age of Empires II statistics, maps, civilizations and weekly match data.',
+  );
+  let canonical = $derived(origin + page.url.pathname);
+</script>
+
+<svelte:head>
+  <title>{pageTitle}</title>
+  <meta name="description" content={description} />
+  <link rel="canonical" href={canonical} />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="aoestats" />
+  <meta property="og:url" content={canonical + (data.ranked ? page.url.search : '')} />
+  <meta property="og:title" content={pageTitle} />
+  <meta property="og:description" content={description} />
+  <meta property="og:image" content={origin + '/social.png'} />
+  <meta property="og:image:width" content="1200" /><meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="aoestats · Age of Empires II ranked statistics" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:image" content={origin + '/social.png'} />
+  <meta name="twitter:title" content={pageTitle} />
+  <meta name="twitter:description" content={description} />
+  {#if data.demo || data.warning || ['api-info', 'tournaments'].includes(data.page) || data.slug}<meta
+      name="robots"
+      content="noindex"
+    />{/if}
+</svelte:head>
+<header>
+  <div class="wrap">
+    <a class="brand" href={data.ranked ? '/' + query : '/'}>
+      <img src="/favicon.png" width="32" height="32" alt="" />aoestats
+    </a>
+    <nav>
+      {#each links as key}<a
+          aria-current={!data.slug && data.page === key ? 'page' : undefined}
+          href={'/' + (key === 'civs' ? '' : key) + (data.ranked ? query : '')}
+        >
+          {titles[key]}
+        </a>{/each}
+    </nav>
+    <div class="nav-tools">
+      {#if navigating.to}
+        <svg class="loading" role="status" aria-label="Loading" viewBox="0 0 16 16">
+          {#each Array(8) as _, i}
+            <circle cx="8" cy="1.5" r="1.4" transform="rotate({i * 45} 8 8)" opacity={0.25 + i / 10} />
+          {/each}
+        </svg>
+      {/if}
+      <Search civs={data.site.civs} maps={data.site.mapOptions} query={data.ranked ? drill : ''} />
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <div class="intro">
+    {#if data.detail}<Crest name={data.detail} kind={data.page} size={76} />{/if}
+    <div>
+      <div class="eyebrow">
+        {#if data.demo}Sample data ·
+        {/if}{#if data.slug}<a href="/tournaments">Tournaments</a> /
+          <a href={base + query}>{data.event.name}</a>{:else}Age of Empires II{#if data.ranked}
+            <span> / </span> Ranked{/if}{/if}
+        {#if data.detail}
+          / <a href="{base}/{data.page}{query}">{titles[data.page]}</a>{/if}
+      </div>
+      <h1>{title}</h1>
+    </div>
+    {#if data.ranked || data.event}<div class="total">
+        <strong>{data.matches.toLocaleString('en-US')}</strong>
+        {data.matches === 1 ? 'match' : 'matches'}
+      </div>{/if}
+  </div>
+  {#if data.page === 'tournaments'}
+    <div class="grid">
+      {#each data.events as event}<a class="panel event" href="/tournaments/{encodeURIComponent(event.id)}">
+          <small>{event.starts || 'Date pending'} · {event.location}</small>
+          <h2>{event.name} →</h2>
+          {#if event.prize}${event.prize.toLocaleString('en-US')} prize pool{/if}
+        </a>{:else}<p>No published tournaments yet.</p>{/each}
+    </div>
+  {:else if data.page === 'backups'}
+    <Backups weeks={data.weeks} />
+  {:else if data.page === 'faq'}
+    <section class="panel prose">
+      <h2>Which patch is live?</h2>
+      {#if data.site.releases.length}<PatchNews releases={data.site.releases.slice(0, 3)} full />
+        {#if data.site.releases.length > 3}
+          <details class="older">
+            <summary>Earlier patches ({data.site.releases.length - 3})</summary><PatchNews
+              releases={data.site.releases.slice(3)}
+              full
+              older
+            />
+          </details>
+        {/if}{:else}<p>No releases have been linked to the collected matches yet.</p>{/if}
+      <h2>Where does the data come from?</h2>
+      <p>
+        We collect ranked match results from Relic. See the <a
+          href="https://librematch.github.io/wiki/rlink/"
+        >
+          LibreMatch endpoint guide
+        </a>
+        or <a href="/backups">download weekly Parquet files</a>. Controller modes use the controller-only
+        ladders.
+      </p>
+      <h2>How do Elo ranges work?</h2>
+      <p>
+        We use the average player Elo before each match. “Elo above” excludes matches at or below that rating.
+        “Up to” includes matches at that rating and excludes higher ones. Quick Elo presets use the same
+        boundaries.
+      </p>
+      <h2>Which games count?</h2>
+      <p>
+        Ranked games last 5 to 180 in-game minutes. One-on-one mirrors are excluded by default. Pick rate is
+        the share of recorded player selections in that group. Win rate counts winning selections. Team games
+        can have several picks per game.
+      </p>
+      <h2>How do I read head-to-head results?</h2>
+      <p>
+        Each row shows the win rate against the civilization in each column. Each opposing player counts once
+        per selection, so a team game contributes several pairings. A dash means there are no pairings. Choose
+        All civilizations to see the full matrix.
+      </p>
+      <h2 id="confidence">What does the 95% confidence interval mean?</h2>
+      <p>
+        In Win rate by Elo, the dot is the observed win rate. The line shows a range of plausible win rates.
+        A wider line means more uncertainty, often because fewer games were played.
+      </p>
+      <p>
+        We use the <a href="https://www.itl.nist.gov/div898/handbook/prc/section2/prc241.htm">Wilson score method</a>.
+        For example, 50 wins in 100 picks gives a win rate of 50% and a 95% confidence interval of about
+        40.4% to 59.6%. If we repeated the sampling many times with independent picks, about 95% of the
+        intervals would contain the true win rate. Teammates share outcomes and players can appear more
+        than once, so the chart may understate uncertainty.
+      </p>
+      <h2>Why does a civilization say Unknown?</h2>
+      <p>We keep the original ID until we can match it to a name. Earlier games update automatically.</p>
+    </section>
+  {:else if data.page === 'api-info'}
+    <section class="panel prose">
+      <h2>Ranked statistics</h2>
+      <p>GET <a href="/api/stats?min=800&cuts=1200,1600">/api/stats?min=800&amp;cuts=1200,1600</a></p>
+      <p>
+        Use mode, patch, map, min, max and mirrors. The API also accepts optional cuts. The response includes match
+        count, applied filters and rows by civilization and map. Buckets start at zero.
+      </p>
+    </section>
+  {:else if data.page === 'changelog'}
+    {#each data.changes as item}<section class="panel prose">
+        <small>{item.released}</small>
+        <h2>{item.version}</h2>
+        {#each item.changes.changes as change}<p>{change}</p>{/each}
+      </section>{:else}<p>No changes published.</p>{/each}
+  {:else}
+    {#key page.url.pathname + query}
+      {#if data.ranked}
+        <form class="panel filters" class:expanded>
+          <button
+            type="button"
+            class="mobile-filter"
+            aria-expanded={expanded}
+            onclick={() => (expanded = !expanded)}
+          >
+            <span>{context}</span>
+            <b>{expanded ? 'Hide filters −' : 'Filters +'}</b>
+          </button>
+          <label>
+            Mode<select name="mode">
+              {#each data.modes as mode}<option value={mode} selected={f.mode === mode}>
+                  {modeTitle(mode)}
+                </option>{/each}
+            </select>
+          </label>
+          <label>
+            Patch<select name="patch">
+              <option value="all" selected={f.patch === 'all'}>
+                All patches
+              </option>{#each data.patches as num}<option selected={f.patch === num}>{num}</option>{/each}
+            </select>
+          </label>
+          <label>
+            Elo above<input
+              name="min"
+              type="number"
+              min="0"
+              placeholder="Any"
+              value={page.url.searchParams.get('min') ?? ''}
+            />
+          </label>
+          <label>
+            Up to<input
+              name="max"
+              type="number"
+              min="0"
+              placeholder="Any"
+              value={page.url.searchParams.get('max') ?? ''}
+            />
+          </label>
+          <label class="check"><input type="checkbox" name="mirrors" checked={f.mirrors} /> Mirrors</label>
+          {#if data.mapOptions.length}<MapPicker maps={data.mapOptions} value={f.map} />{/if}
+          <button class="apply">Apply</button><a href={page.url.pathname}>Reset</a>
+          <Presets min={f.min} max={f.max} cuts={f.cuts} />
+        </form>
+      {:else}
+        <div class="bar tabs">
+          <nav>
+            {#each ['overview', 'civs', 'maps', 'players'] as tab}<a
+                aria-current={data.page === tab ? 'page' : undefined}
+                href={base + (tab === 'overview' ? '' : '/' + tab) + query}
+              >
+                {titles[tab]}
+              </a>{/each}
+          </nav>
+          <form>
+            <select name="stage" aria-label="Tournament stage">
+              {#each data.event.main ? ['', 'qualifiers', 'main_event', 'group', 'knockout'] : ['qualifiers'] as stage}<option
+                  value={stage}
+                  selected={f.stage === stage}
+                >
+                  {label(stage) || 'All stages'}
+                </option>{/each}
+            </select> <button class="apply">Apply</button>
+          </form>
+        </div>
+      {/if}
+      {#if data.ranked && !data.warning && (data.site.releases.length || (data.matches > 0 && data.matches < 100))}
+        <div class="notice">
+          <PatchNews releases={data.site.releases} selected={f.patch} />
+          {#if data.matches > 0 && data.matches < 100}<span>
+              Small sample · Fewer than 100 games. Results may change quickly.
+            </span>{/if}
+        </div>
+      {/if}
+      {#if !data.warning && data.matches}
+        {#if data.detailStats}<DetailSummary stats={data.detailStats} detail={data.detail} />{/if}
+        {#if data.ranked && data.page === 'civs'}
+          <Highlights rows={data.rows} {query} detail={data.detail} />
+          {#if home}
+            <div class="jump">
+              <a href="#rankings">Civilization rankings</a><a href="#matchups">Head-to-head ↓</a><a
+                href="/maps{query}"
+              >
+                All maps →
+              </a>
+            </div>
+          {/if}
+        {/if}
+        {#if data.rows.patches}
+          <PatchHistory calendar={data.history} rows={data.rows.patches} cuts={f.cuts} patch={f.patch} />
+        {/if}
+        {#if data.rows.duration}<div class:charts={!!data.rows.rating}>
+            <Duration
+              rows={data.rows.duration}
+              cuts={f.cuts}
+              showRate={data.page === 'civs'}
+            />{#if data.rows.rating}<Elo rows={data.rows.rating} cuts={data.eloBands} />{/if}
+          </div>{/if}
+      {/if}
+      {#if data.page === 'insights' && !data.warning && data.matches}<Insights
+          rows={data.trends}
+          totals={data.rows.civs}
+          patches={data.patches}
+          patch={f.patch}
+          cuts={f.cuts}
+          {query}
+        />{/if}
+      {#if data.drafts.length}
+        <section class="panel">
+          <div class="bar"><h2>Draft results</h2></div>
+          <table>
+            <thead><tr><th>Name</th><th>Picks</th><th>First picks</th><th>Bans</th></tr></thead><tbody>
+              {#each data.drafts as item}<tr>
+                  <td>
+                    <div class="entity"><Crest name={item.name} kind={data.page} />{label(item.name)}</div>
+                  </td><td>{item.picks}</td><td>{item.first_picks}</td><td>
+                    {item.bans}
+                  </td>
+                </tr>{/each}
+            </tbody>
+          </table>
+        </section>
+      {/if}
+      {#if data.warning}<p role="alert">{data.warning}</p>
+      {:else if !data.matches}<p>No matches for this selection.</p>
+      {:else if data.page !== 'insights'}
+        {@const compact = data.page === 'overview' && !f.cuts.length}
+        <div id="rankings" class:grid={compact || !!data.detail}>
+          {#each Object.entries(data.rows)
+            .filter(([k]) => k !== 'patches' && k !== 'duration' && k !== 'rating' && (!home || k === 'civs'))
+            .sort(([a], [b]) => Number(b === 'opponent') - Number(a === 'opponent')) as [kind, rows]}
+            <Table
+              {kind}
+              {rows}
+              {base}
+              query={drill}
+              cuts={data.ranked ? f.cuts : []}
+              detail={data.detail}
+              {compact}
+              collapsible={home}
+            />
+          {/each}
+        </div>
+        {#if home}
+          <HeatMap pairs={data.pairs} rows={data.rows.civs} {query} cuts={f.cuts} />
+        {/if}
+        {#if data.series.length}
+          <section class="panel">
+            <div class="bar"><h2>Match results</h2></div>
+            {#each data.series as game}<div class="match">
+                <span>{label(game.stage)} · {game.series}</span><b>{game.winners}</b> vs {game.losers}
+                <small>{label(game.map)}</small>
+              </div>{/each}
+          </section>
+        {/if}
+      {/if}
+    {/key}
+  {/if}
+</main>
+<footer class="wrap">
+  {#each ['faq', 'changelog', 'backups'] as key}<a href={'/' + key}>{titles[key]}</a>{/each}
+  <div class="theme">
+    Theme <select
+      aria-label="Theme"
+      bind:value={theme}
+      onchange={(e) => {
+        localStorage.setItem('aoe-theme', e.currentTarget.value);
+        window.dispatchEvent(new Event('aoe-theme'));
+      }}
+    >
+      <option value="system">System</option><option value="light">Light</option><option value="dark">
+        Dark
+      </option>
+    </select>
+  </div>
+  <div class="health">
+    <span><strong>{data.site.total.toLocaleString('en-US')}</strong> matches in database</span>
+    {#if data.site.updated}<span>
+        Stats updated <time datetime={data.site.updated}>
+          {longDate(data.site.updated)} · {data.site.updated.slice(11, 16)} UTC
+        </time>
+      </span>{/if}
+  </div>
+  <div class="credits">
+    Age of Empires II: Definitive Edition © Microsoft Corporation. aoestats uses assets under the
+    <a href="https://www.xbox.com/en-us/developers/rules">Microsoft Game Content Usage Rules</a> and is
+    independent of Microsoft. Match results from <a href="https://www.ageofempires.com/">Relic</a>. Tournament
+    material from <a href="https://liquipedia.net/ageofempires/Main_Page">Liquipedia</a> under
+    <a href="https://creativecommons.org/licenses/by-sa/3.0/us/">CC BY-SA 3.0</a>.
+  </div>
+</footer>
+
+<style>
+  .nav-tools {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-left: auto;
+  }
+  .loading {
+    width: 16px;
+    height: 16px;
+    fill: var(--muted);
+    animation: turn 1s linear infinite;
+  }
+  @keyframes turn {
+    to { transform: rotate(360deg); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .loading { animation: none; }
+  }
+
+  .older summary {
+    cursor: pointer;
+    color: var(--accent);
+    padding-block: 12px;
+  }
+  .notice,
+  .health {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 20px;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .notice {
+    margin: -5px 0 18px;
+  }
+  .notice span {
+    color: var(--ink-2);
+    font-size: 13px;
+  }
+  .health,
+  .credits {
+    width: 100%;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .health strong,
+  .health time {
+    color: var(--ink-2);
+    font-family: 'IBM Plex Mono', monospace;
+  }
+  .credits {
+    font-size: 12px;
+    line-height: 1.7;
+    max-width: 100%;
+  }
+  .credits a {
+    white-space: normal;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .mobile-filter span {
+    text-align: left;
+    max-width: 72%;
+  }
+  .mobile-filter b {
+    flex: none;
+  }
+</style>

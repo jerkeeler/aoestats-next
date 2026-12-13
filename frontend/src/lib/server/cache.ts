@@ -1,0 +1,37 @@
+import { REDIS_URL } from '$app/env/private';
+import { createHash } from 'node:crypto';
+import { createClient } from 'redis';
+
+const client = REDIS_URL
+  ? createClient({
+      url: REDIS_URL,
+      disableOfflineQueue: true,
+      socket: { connectTimeout: 350, reconnectStrategy: false },
+    })
+  : null;
+client?.on('error', () => {});
+let retryAt = 0;
+export async function cached<T>(
+  version: string | undefined,
+  values: unknown[],
+  load: () => Promise<T>,
+): Promise<T> {
+  if (!version || !client || Date.now() < retryAt) return load();
+  const key = 'aoe:v2:' + version + ':' + createHash('sha256').update(JSON.stringify(values)).digest('hex');
+  try {
+    if (!client.isOpen) await client.connect();
+    if (!client.isReady) return load();
+    const hit = await client.get(key);
+    if (hit) return JSON.parse(hit);
+  } catch {
+    retryAt = Date.now() + 10000;
+    return load();
+  }
+  const result = await load();
+  try {
+    await client.set(key, JSON.stringify(result), { EX: 300 });
+  } catch {
+    retryAt = Date.now() + 10000;
+  }
+  return result;
+}

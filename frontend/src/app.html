@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="icon" href="/favicon.png" />
+    <script>
+      const media = matchMedia('(prefers-color-scheme: dark)');
+      function paint() {
+        let pref = 'system';
+        try {
+          pref = localStorage.getItem('aoe-theme') || pref;
+        } catch {}
+        document.documentElement.dataset.theme =
+          pref === 'system' ? (media.matches ? 'dark' : 'light') : pref;
+      }
+      media.addEventListener('change', paint);
+      window.addEventListener('aoe-theme', paint);
+      paint();
+    </script>
+    %sveltekit.head%
+  </head>
+  <body>
+    <div style="display: contents">%sveltekit.body%</div>
+  </body>
+</html>

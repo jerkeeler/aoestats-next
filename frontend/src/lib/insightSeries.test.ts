@@ -1,0 +1,79 @@
+import { expect, test } from 'vitest';
+import { placeCrests, frame, quadrant, trails, chartScale, comparisonWindow } from './insightSeries';
+
+const sample = [
+  { name: 'a', picks: 30, wins: 15, bucket: 0 },
+  { name: 'a', picks: 10, wins: 10, bucket: 1 },
+  { name: 'b', picks: 20, wins: 11, bucket: 0 },
+  { name: 'c', picks: 10, wins: 4, bucket: 1 },
+  { name: 'd', picks: 30, wins: 10, bucket: 1 },
+];
+
+test('rolls up wins and picks before computing the classification', () => {
+  const current = frame('1', sample, -1);
+  expect(current.points[0]).toEqual({ name: 'a', picks: 40, wins: 25, rate: 62.5, share: 40 });
+  expect(current.meanShare).toBe(25);
+  expect(current.meanWin).toBe(50);
+  expect(current.points.map((p) => quadrant(p, current))).toEqual([
+    'Meta',
+    'Hidden gems',
+    'Meh',
+    'Fan favorites',
+  ]);
+});
+test('Elo bands use the matching denominator only and preserve zero-win records', () => {
+  const current = frame('1', sample, 0);
+  expect(current.points).toHaveLength(2);
+  expect(current.points[0].share).toBe(60);
+  expect(current.meanWin).toBeCloseTo(52.5);
+  expect(frame('1', [{ ...sample[0], wins: 0 }], 0).points[0].rate).toBe(0);
+  expect(frame('1', sample, 2).points).toEqual([]);
+});
+test('animate up to the chosen patch and never connect through missing observations', () => {
+  const patches = ['8', '7', '6', '5', '4', '3', '2', '1'];
+  expect(comparisonWindow(patches, 'all')).toEqual(patches.slice(0, 6));
+  expect(comparisonWindow(patches, '3')).toEqual(['3', '2', '1']);
+  expect(comparisonWindow(patches, '9')).toEqual([]);
+  const frames = [frame('1', sample, -1), frame('2', [], 0), frame('3', sample, 0), frame('4', sample, -1)];
+  expect(trails(frames, 2)).toHaveLength(0);
+  expect(trails(frames, 3).map((t) => t.from.name)).toEqual(['a', 'b']);
+});
+test('keeps crests in view even with no samples, one civilization or extreme values', () => {
+  for (const rows of [
+    [],
+    [sample[0]],
+    sample,
+    [
+      { ...sample[0], wins: 0 },
+      { ...sample[2], wins: 20 },
+    ],
+  ]) {
+    const current = frame('1', rows, -1);
+    const { x, y } = chartScale([current]);
+    for (const point of current.points) {
+      expect(x(point.share)).toBeGreaterThan(0);
+      expect(x(point.share)).toBeLessThan(100);
+      expect(y(point.rate)).toBeGreaterThan(0);
+      expect(y(point.rate)).toBeLessThan(100);
+    }
+  }
+});
+
+test('spreads overlapping crests without changing measurements or quadrant', () => {
+  const current = frame(
+    '1',
+    [
+      { name: 'first', picks: 30, wins: 16, bucket: 0 },
+      { name: 'second', picks: 30, wins: 16, bucket: 0 },
+      { name: 'third', picks: 40, wins: 18, bucket: 0 },
+    ],
+    -1,
+  );
+  const scale = chartScale([current]);
+  const [a, b] = placeCrests(current, scale, 300, 320);
+  expect([a.x, a.y]).toEqual([b.x, b.y]);
+  expect([a.cx, a.cy]).not.toEqual([b.cx, b.cy]);
+  expect(b.cx).toBeLessThan(scale.x(current.meanShare));
+  expect(b.cy).toBeLessThan(scale.y(current.meanWin));
+  expect(placeCrests(current, scale, 0, 0).every((p) => p.x === p.cx && p.y === p.cy)).toBe(true);
+});

@@ -1,0 +1,24 @@
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: aoe
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local_dev}
+    ports: ["127.0.0.1:${PG_PORT:-55438}:5432"]
+    volumes: ["aoe:/var/lib/postgresql/data"]
+  collector:
+    profiles: [collect]
+    build: backend
+    restart: unless-stopped
+    depends_on: [postgres]
+    environment:
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-local_dev}@postgres/aoe
+      POLL_SECONDS: ${POLL_SECONDS:-900}
+      PAGES_PER_LADDER: ${PAGES_PER_LADDER:-1}
+      LADDERS: ${LADDERS:-3,4,13,14,1,2,15,16}
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru", "--save", ""]
+    ports: ["127.0.0.1:${CACHE_PORT:-56382}:6379"]
+volumes:
+  aoe:

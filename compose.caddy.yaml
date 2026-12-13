@@ -1,0 +1,14 @@
+# Server deployment only. Keep local Compose independent of the shared proxy.
+services:
+  web:
+    ports: !reset []
+    environment:
+      ORIGIN: https://aoestats.io
+    networks:
+      default:
+      aoestats-proxy:
+        aliases: [aoestats-web]
+
+networks:
+  aoestats-proxy:
+    external: true

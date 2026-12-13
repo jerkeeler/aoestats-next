@@ -1,0 +1,47 @@
+effective_end = 2023-05-17
+
+[civs]
+aztecs = 0
+bengalis = 1
+berbers = 2
+bohemians = 3
+britons = 4
+bulgarians = 5
+burgundians = 6
+burmese = 7
+byzantines = 8
+celts = 9
+chinese = 10
+cumans = 11
+dravidians = 12
+ethiopians = 13
+franks = 14
+goths = 15
+gurjaras = 16
+# Note these 3 are little flipfloped because hindustanis == Indians and they would come later alphabetically...
+# Therefore relic has their id as 19, below Incas, instead of 17, above huns.
+hindustanis = 19
+huns = 17
+incas = 18
+italians = 20
+japanese = 21
+khmer = 22
+koreans = 23
+lithuanians = 24
+magyars = 25
+malay = 26
+malians = 27
+mayans = 28
+mongols = 29
+persians = 30
+poles = 31
+portuguese = 32
+saracens = 33
+sicilians = 34
+slavs = 35
+spanish = 36
+tatars = 37
+teutons = 38
+turks = 39
+vietnamese = 40
+vikings = 41

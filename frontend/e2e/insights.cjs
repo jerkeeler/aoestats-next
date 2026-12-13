@@ -1,0 +1,110 @@
+// Use the seeded demo database and the demo web server. No data is modified.
+const { chromium } = require('playwright');
+const { Client } = require('pg');
+const assert = require('node:assert/strict');
+
+(async () => {
+  const base = process.env.DEMO_URL || 'http://127.0.0.1:5374';
+  const db = new Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL });
+  try {
+    for (const width of [1440, 390]) {
+      const page = await browser.newPage({ viewport: { width, height: 1000 }, hasTouch: width === 390 });
+      page.setDefaultTimeout(9000);
+      const errors = [];
+      page.on('pageerror', (e) => errors.push(e.message));
+      page.on('console', (m) => {
+        if (m.type() === 'error') errors.push(m.text());
+      });
+      const panel = page.locator('.insights');
+      const verify = async (min, max, patch) => {
+        const q = new URL(page.url()).searchParams;
+        const { rows } = await db.query(
+          `select count(*)::int total, count(*) filter(where c.slug='britons')::int picks,
+            count(*) filter(where c.slug='britons' and s.won)::int wins
+           from game g join seat s on s.game=g.id left join catalog c on c.id=s.civ
+           where g.mode=$1 and g.elo>$2 and g.elo<=$3 and ($4 or not g.mirror)
+           and ($5::text is null or g.map=$5) and ($6::int is null or g.patch=$6)
+           and (g.patch is null or exists(select from patch p where p.number=g.patch and published))
+           and g.size>1 and g.seconds between 300 and 10800`,
+          [q.get('mode') || 'random_map', min, max, q.has('mirrors'), q.get('map'), patch],
+        );
+        const { total, picks, wins } = rows[0];
+        assert(picks > 0);
+        const expected =
+          'Britons, ' +
+          ((100 * wins) / picks).toFixed(2) +
+          '% win rate, ' +
+          ((100 * picks) / total).toFixed(2) +
+          '% pick rate, ' +
+          picks +
+          ' picks';
+        assert.equal(
+          await panel.locator('.crest[aria-label^="Britons,"]').getAttribute('aria-label'),
+          expected,
+        );
+        assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      };
+      await page.goto(base + '/insights?patch=all', { waitUntil: 'networkidle' });
+      const first = panel.locator('.crest').first();
+      await first.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(800);
+      if (width === 390) await first.tap();
+      else await first.click();
+      assert.equal(await first.getAttribute('aria-pressed'), 'true');
+      await panel.getByLabel('Compare civilization').selectOption('britons');
+      assert.equal(await panel.locator('.detail').innerText(), 'Britons ↗');
+      await verify(-1, 999999, null);
+      const btn = (label) => panel.getByRole('button', { name: label, exact: true });
+      const clock = panel.locator('.axis strong');
+      const patches = await panel.locator('.timeline [aria-label^="Show patch"]').allTextContents();
+      assert(patches.length > 1);
+      await btn('Play patches').click();
+      await btn('Pause patches').click();
+      assert.equal(await clock.innerText(), 'Patch ' + patches[0]);
+      await verify(-1, 999999, patches[0]);
+      await btn('Show patch ' + patches.at(-2)).click();
+      const position = await panel.locator('.crest.active').getAttribute('style');
+      await btn('Play patches').click();
+      await panel.getByText('Patch ' + patches.at(-1), { exact: true }).waitFor();
+      assert.notEqual(await panel.locator('.crest.active').getAttribute('style'), position);
+      await verify(-1, 999999, patches.at(-1));
+      assert((await panel.locator('line').count()) > 0);
+      assert((await panel.locator('.tracks g:not(.highlight)').count()) === 0);
+      assert((await panel.locator('.tracks .highlight').count()) >= 1);
+      await panel.getByLabel('Spread crests').uncheck();
+      await panel.getByLabel('Trails').uncheck();
+      assert.equal(await panel.locator('line').count(), 0);
+      await panel.getByLabel('Trails').check();
+      await panel.getByLabel('Spread crests').check();
+      await panel.locator('.crest.active').press('Enter');
+      assert.equal(await panel.getByLabel('Compare civilization').inputValue(), '');
+      await page.goto(
+        base + '/insights?mode=team_random_map&patch=all&min=900&max=1700&cuts=1200&map=arabia&mirrors=on',
+        { waitUntil: 'networkidle' },
+      );
+      await verify(900, 1700, null);
+      await panel.getByLabel('Insights Elo').selectOption('0');
+      await verify(900, 1200, null);
+      await panel.getByLabel('Insights Elo').selectOption('1');
+      await btn('Show patch ' + patches.at(-1)).click();
+      await verify(1200, 1700, patches.at(-1));
+      await panel.getByLabel('Compare civilization').selectOption('britons');
+      const link = new URL(await panel.locator('.detail').getAttribute('href'), base);
+      assert.equal(link.pathname, '/civs/britons');
+      for (const [key, value] of new URL(page.url()).searchParams) {
+        assert.equal(link.searchParams.get(key), key === 'patch' ? patches.at(-1) : value);
+      }
+      await page.goto(base + '/insights?patch=' + patches[0], { waitUntil: 'networkidle' });
+      assert.equal(await btn('Show patch ' + patches.at(-1)).count(), 0);
+      assert.equal(await page.locator('#rankings').count(), 0);
+      assert.deepEqual(errors, []);
+      console.log(width, 'Insights patch playback, trails, navigation and filtered rates matched PostgreSQL');
+      await page.close();
+    }
+  } finally {
+    await db.end();
+    await browser.close();
+  }
+})();

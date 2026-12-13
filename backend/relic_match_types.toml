@@ -1,0 +1,49 @@
+[match_types.death_match]
+leaderboard_id = 1
+match_type_ids = [2]
+game_type = "death_match"
+
+[match_types.team_death_match]
+leaderboard_id = 2
+match_type_ids = [3, 4, 5]
+game_type = "death_match"
+
+[match_types.random_map]
+leaderboard_id = 3
+match_type_ids = [6]
+game_type = "random_map"
+
+[match_types.team_random_map]
+leaderboard_id = 4
+match_type_ids = [7, 8, 9]
+game_type = "random_map"
+
+[match_types.empire_wars]
+leaderboard_id = 13
+match_type_ids = [26]
+game_type = "empire_wars"
+
+[match_types.team_empire_wars]
+leaderboard_id = 14
+match_type_ids = [27, 28, 29]
+game_type = "empire_wars"
+
+[match_types.co_random_map]
+leaderboard_id = 15
+match_type_ids = [66]
+game_type = "random_map"
+
+[match_types.co_team_random_map]
+leaderboard_id = 16
+match_type_ids = [67, 68, 69]
+game_type = "random_map"
+
+[match_types.ror_random_map]
+leaderboard_id = -1
+match_type_ids = [120]
+game_type = "random_map"
+
+[match_types.ror_team_random_map]
+leaderboard_id = -1
+match_type_ids = [121]
+game_type = "random_map"

@@ -1,0 +1,34 @@
+{
+  "id": 777001,
+  "mapname": "Arabia.rms",
+  "maxplayers": 2,
+  "matchtype_id": 6,
+  "fixture": "ranked",
+  "description": "AUTOMATCH",
+  "startgametime": 1680552897,
+  "completiontime": 1680554736,
+  "observertotal": 8,
+  "matchhistoryreportresults": [
+    {
+      "profile_id": 7001,
+      "resulttype": 1,
+      "teamid": 0,
+      "civilization_id": 25
+    }
+  ],
+  "matchhistoryitems": [],
+  "matchhistorymember": [
+    {
+      "profile_id": 7001,
+      "civilization_id": 25,
+      "teamid": 0,
+      "oldrating": 2674
+    },
+    {
+      "profile_id": 7002,
+      "civilization_id": 12,
+      "teamid": 1,
+      "oldrating": 2819
+    }
+  ]
+}
