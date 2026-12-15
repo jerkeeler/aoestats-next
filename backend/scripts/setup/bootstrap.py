@@ -20,7 +20,7 @@ def seed_initial_patch(c):
                            gamemod_id, app_binary_checksum, data_checksum)
         select 188329, date '2026-10-27', timestamptz '2026-10-27 17:04:41+00', true,
                'https://www.ageofempires.com/news/age-of-empires-ii-definitive-edition-update-188329/',
-               'Age of Empires II: Definitive Edition – Update 188329', 1824, 188329, 0
+               'Garrison survival fix', 1824, 188329, 0
         where not exists (select from patch) and not exists (select from game)
     """)
 
