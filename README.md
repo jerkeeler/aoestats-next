@@ -1,8 +1,12 @@
 # AoE Stats
 
-SvelteKit renders ranked and tournament statistics directly from PostgreSQL. Python and SQLAlchemy Core own schema creation, historical import and Relic ingestion. The browser never connects to the database. See [the Redux audit and migration guide](MIGRATION.md).
+SvelteKit renders ranked and tournament statistics from published PostgreSQL views. Python and SQLAlchemy Core own schema creation, imports and ingestion. A separate optional owner build handles administration.
 
-For Redux migration, restore the PostgreSQL dump first. Then run `uv run python -m scripts.migration.archive_dumps` from `backend/` to retain the original historical Parquets in private storage with a verified inventory. Use the PostgreSQL restore for historical rows. Merge newer ranked games with the carryover tool after import.
+## Production
+
+See the [security and architecture review](docs/REVIEW.md), [operator rollout guide](docs/ROLLOUT.md), [agent runbook](docs/AGENT-ROLLOUT.md) and [architecture diagram](docs/architecture.svg). These cover the single-server Compose installation, one shared Relic token worker and the cold start without historical imports. Keep the [Redux migration guide](MIGRATION.md) for a later release.
+
+[GitHub Actions](.github/workflows/images.yml) builds and tests the AoE web, owner and data images on every branch push. Only main pushes publish the tested set to GHCR. Each tag is `sha-<full commit SHA>`. Deployment is separate. The server pulls the approved release and mounts the private provider at runtime. AoMStats keeps its own `deploy.sh`. The shared token service has its own independent release.
 
 ## Backend map
 
@@ -12,7 +16,7 @@ Run Python commands from `backend/` with `uv run python -m <module>`. Start in [
 | --- | --- |
 | `aoestats/workers/` | The ladder collector polls profiles. The lobby poller hands missing IDs to Celery tasks in `jobs.py`. |
 | `aoestats/integrations/` | `relic/` handles the provider contract, community API requests and lobby snapshots. `news.py` reads the official patch feed. |
-| `aoestats/matches/` | `catalog.py` reads dated IDs and labels from `data/`. `parsing.py` validates a match and builds game and seat rows. `ingest.py` stores accepted and held payloads. |
+| `aoestats/matches/` | `catalog.py` reads dated IDs and labels from `data/`. `parsing.py` validates a match and builds game and seat rows. `ingest.py` stores normalized matches and minimal retry metadata. |
 | `aoestats/db/` | `models.py` defines SQLAlchemy tables. `schema.py` initializes and upgrades the database. `summary.py` maintains statistics alongside the SQL files. |
 | `aoestats/exports/` | Local snapshots, weekly publication and Parquet import and export. |
 | `scripts/` | One-time setup, Redux migration and benchmarks live in `setup/`, `migration/` and `benchmarks/`. Manual history, patch and API checks live directly under `scripts/`. |
@@ -91,7 +95,7 @@ mv ~/Library/LaunchAgents/io.aoestats.next.collect.plist ~/Library/Logs/
 
 The collector follows AoM Stats' profile discovery, changed-profile checks, recent histories and cache refresh sequence. It polls ladders 3, 4, 13, 14, 1, 2, 15 and 16. Each pass checks the first 200 profiles and advances a saved page per ladder. PAGES_PER_LADDER changes the advance. Only changed or stale profiles need history. Requests group five profiles with up to four in flight. The advisory lock prevents concurrent collectors. At the default limit a full sweep of 45,000 profiles can take about 56 hours. Busy players may have more games than the recent-history window. This is a rolling sample. Increase coverage after measuring cycle time, API limits and disk growth.
 
-Only supported AUTOMATCH types in `backend/aoestats/matches/data/relic_match_types.toml` enter the live pipeline. Custom games and Return of Rome are skipped. Unsupported types previously held in inbox may still be present from earlier experiments. Incomplete ranked games stay in inbox with a problem. Replay info stays in the original payload. No replay files are downloaded or parsed. Game mod IDs take precedence over the release calendar. See [patch operations](PATCHES.md).
+Only supported AUTOMATCH types in `backend/aoestats/matches/data/relic_match_types.toml` enter the live pipeline. Custom games and Return of Rome are skipped. Unsupported types previously held in inbox may still be present from earlier experiments. Incomplete ranked games retain an ID and a safe problem summary. The retry command requests fresh data by ID. New inbox rows keep at most the validated build ID in the payload column. No replay files are downloaded or parsed. Game mod IDs take precedence over the release calendar. See [patch operations](PATCHES.md).
 
 ### Relic and statistics endpoints
 
@@ -103,10 +107,11 @@ Set both DATABASE_URL and REDIS_URL for local web builds and development. Leave 
 
 Run from this repository root. Set `PROVIDER_COMPOSE` to the path of your external worker overlay. The offline integration test below runs independently.
 
-1. Set separate `POSTGRES_PASSWORD` and `WEB_DB_PASSWORD` values in the private Compose environment before initialization. Generate each with `openssl rand -hex 32`. Live Compose requires both. The init service provisions `aoestats_web` with read-only transactions by default. Explicit writes are limited to users, sessions, patch review requests and changelog entries. See [private administration](PATCHES.md) for the Steam owner, site origin and Discord webhook settings. The web password must contain at least 24 URL-safe characters. Changing the variable alone cannot rotate an existing database password. Published ports bind to loopback. The defaults are 55438 for PostgreSQL, 56382 for the dashboard cache and 5375 for the web server. Override `PG_PORT`, `CACHE_PORT` or `WEB_PORT` to avoid existing listeners.
-2. Supply the match provider to the lobby, priority and maintenance processes through the overlay.
-3. Set `AGE2_APP_BINARY_CHECKSUM` and `AGE2_DATA_CHECKSUM` for the current Age II build when available. The defaults of -1 are placeholders.
-4. Use a single Beat scheduler. Stop any standalone collector or launchd collection job targeting the same database at cutover. Keep the Mac weekly job only if you also need its private local copies. Follow [the migration guide](MIGRATION.md) before starting collection on a restored database.
+1. Generate distinct URL-safe `POSTGRES_PASSWORD`, `WEB_DB_PASSWORD` and `WORKER_DB_PASSWORD` values with `openssl rand -hex 32`. Use the ignored local environment file. The optional [owner interface](PATCHES.md) requires its own credentials. Bootstrap provisions the roles. Changing the environment alone cannot rotate an existing PostgreSQL owner password.
+2. Supply the private provider overlay to the workers and verify the shared worker is publishing the Age II volume. Set `AGE2_APP_BINARY_CHECKSUM` and `AGE2_DATA_CHECKSUM` for the current build. The defaults of -1 are placeholders.
+3. Keep one Beat scheduler and stop standalone jobs targeting the same database.
+
+For a local live stack, PostgreSQL, Redis and the public web service bind to loopback. Run only with authorized live credentials.
 
 ```sh
 age2_stack() {
@@ -115,35 +120,11 @@ age2_stack() {
 age2_stack build init web
 age2_stack up -d --no-build
 age2_stack ps
-age2_stack logs --tail 50 lobby priority maintenance beat
 ```
 
 ### Serve through server-caddy
 
-For the server deployment, create the shared network first and use this
-definition of `age2_stack` in place of the local one above. Use it on every
-subsequent deployment so Compose retains the network and origin settings.
-
-```sh
-docker network inspect aoestats-proxy >/dev/null 2>&1 || docker network create aoestats-proxy
-age2_stack() {
-  docker compose -f compose.yaml -f compose.live.yaml -f "${PROVIDER_COMPOSE:?Set PROVIDER_COMPOSE}" -f compose.caddy.yaml --profile live "$@"
-}
-age2_stack build init web
-age2_stack up -d --no-build
-```
-
-The override removes the host web port and sets SvelteKit's `ORIGIN` to
-`https://aoestats.io`. Only web joins the external network as `aoestats-web:3000`.
-PostgreSQL and the cache retain their loopback bindings. Caddy handles TLS,
-the www redirect and all web traffic. Follow the
-[server-caddy rollout instructions](https://github.com/jerkeeler/server-caddy#connect-aoe-stats)
-to attach the proxy and verify both sites. Its `/api/healthcheck` probe checks
-that PostgreSQL can read the statistics state. Check collection freshness
-separately with the queries below.
-
-For local development or Tailscale, omit `compose.caddy.yaml` to keep the
-loopback web port and local origin behavior.
+Use the [agent runbook](docs/AGENT-ROLLOUT.md) for the server. The production wrapper adds the private provider overlay and `compose.caddy.yaml`, removing all three host bindings. Only web joins the external proxy network. After following the release setup use `age2_stack() { ops/stack aoe "$@"; }` for the maintenance commands below. The health endpoint reports database readiness. The separate `ops/ready` gate checks ingestion and public results.
 
 ### Weekly Parquet downloads
 
@@ -180,7 +161,7 @@ at the private recovery archive. See [recovery procedures](MIGRATION.md).
 - After each completed poll, the lobby process waits `LOBBY_POLL_SECONDS` (default 5). It requests up to 200 entries per page, including custom games in the pagination count. Only supported ranked AUTOMATCH IDs enter PostgreSQL. Failed, repeated or capped scans preserve the previous snapshot. Tune `LOBBY_PAGE_SIZE` and `LOBBY_MAX_PAGES` (default 100 pages).
 - Disappearing IDs become pending in the snapshot transaction. The poller immediately publishes batches of up to ten IDs to the Celery high_priority queue. Two worker processes by default (`MATCH_WORKERS`) request `community/leaderboard/getMatchHistory` with matchIDs. A reappearing lobby cancels pending delivery. Unique game IDs protect against duplicate delivery and sweep races.
 - Beat checks for due work every five seconds. A lost message becomes eligible again after a 90-second lease. Missing results retry with delays from five seconds to five minutes, up to nine total attempts. The broker uses its own persistent Redis instance with eviction disabled. The dashboard has a separate disposable Redis cache.
-- The maintenance worker reconciles recent histories every 15 minutes, even during lobby outages. A game missed between scans may still fall outside the recent history window. Both paths update the same PostgreSQL summaries and invalidate cached statistics by version. Daily cleanup retains completed and ignored monitor rows for one day and failures for 30 days. Game and replay metadata remain intact.
+- The maintenance worker reconciles recent histories every 15 minutes, even during lobby outages. A game missed between scans may still fall outside the recent history window. Both paths update the same PostgreSQL summaries and invalidate cached statistics by version. Daily cleanup retains completed and ignored monitor rows for one day and failures for 30 days. Normalized game rows remain intact.
 
 Check the most recent complete snapshot, retry backlog and latency with the following queries. The lobby health check expects a complete scan within 90 seconds.
 
@@ -215,7 +196,7 @@ From the root with the local aoe DATABASE_URL shown above, use the dedicated emp
 (cd backend && DATABASE_URL="${DATABASE_URL}_test" uv run pytest)
 (cd frontend && npx vitest run && npm run check && npm run build)
 (cd frontend && export CHROME_CHANNEL=chrome DEMO_URL=http://127.0.0.1:5274 DATABASE_URL="${DATABASE_URL}_demo"
- for suite in controls patch-history map-matchup navigation ranked insights
+ for suite in controls patch-history map-matchup navigation ranked insights public
  do node "tests/e2e/$suite.cjs" || exit 1
  done)
 ```

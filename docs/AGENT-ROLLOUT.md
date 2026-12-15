@@ -1,0 +1,129 @@
+# Agent runbook
+
+Use the [operator guide](ROLLOUT.md) for configuration and recovery requirements. Verify the target, authorization, backup restore drill and release inputs first. Run blocks individually in a clean shell. Stop on failure and leave later stages paused. Do not run global cleanup, remove live volumes, print resolved secrets or start extra schedulers. Planning and CI stop before host changes.
+
+## AoE build gate
+
+Pushing a branch starts the [image workflow](../.github/workflows/images.yml). It checks the Compose topology, builds the data, web and private admin images, verifies the public browser bundle and runs the offline Compose suite against those exact images. Manual runs and feature branches only test. Only successful main pushes publish. No app checkout other than AoE Stats Next is used in CI.
+
+Record the full approved main commit SHA as RELEASE. Check the run and its published digests before deployment. For example, from the corresponding AoE checkout run the following checks.
+
+```sh
+set -eu
+umask 077
+export RELEASE="$(git rev-parse HEAD)"
+export STATS_CONFIG=/etc/stats
+test -z "$(git status --porcelain)"
+gh run list --workflow images.yml --branch main --commit "$RELEASE" --event push
+```
+
+Require a successful publishing step for that exact revision. Record all three digests from the summary. The GHCR packages are `ghcr.io/jerkeeler/aoestats-next-data`, `ghcr.io/jerkeeler/aoestats-next-web` and `ghcr.io/jerkeeler/aoestats-next-admin`, each tagged `sha-<full SHA>`. Configure the target with read-only package access. Check the same revision out on the server for its Compose files and scripts. Re-export RELEASE there.
+
+For local CI reproduction use `ops/build`, then `AOE_RELEASE="sha-$(git rev-parse HEAD)" sh tests/live/run.sh --prebuilt`. The default local image names differ from the registry names. These commands require no private provider or live account.
+
+## First install only
+
+On the server, run from the AoE checkout unless otherwise indicated. Confirm the existing AoM project, mounts and certificate volume and that the new project name `aoestats-next-prod` is unused. Keep old service definitions available and check disk capacity. Record current DNS records and rollback targets.
+
+### 1. Caddy
+
+```sh
+python3 ops/check_topology.py --siblings
+sh tests/live/preflight.sh
+sh ../server-caddy/test.sh
+ops/preflight
+docker volume inspect caddy_data --format '{{.Name}}'
+for net in aomstats-proxy aoestats-proxy
+do
+  docker network inspect "$net" >/dev/null 2>&1 || docker network create "$net"
+done
+test ! -e ../server-caddy/config/active/aoestats.caddy
+ops/stack caddy pull caddy
+ops/stack caddy run --rm --no-deps caddy caddy validate --config /etc/caddy/Caddyfile
+docker inspect -f '{{with index .NetworkSettings.Networks "aomstats-proxy"}}{{.Aliases}}{{end}}' aom-frontend
+```
+
+If unattached, connect the existing frontend once with `docker network connect --alias aomstats-web aomstats-proxy aom-frontend`. Stop on conflicting aliases. Probe before changing listeners.
+
+```sh
+ops/stack caddy run --rm --no-deps caddy wget -T 10 -qO /dev/null http://aomstats-web:3000/api/healthcheck
+```
+
+If the original proxy is still serving, record its restart policy and stop it in the approved window. Prevent it from automatically reclaiming ports. Preserve the external TLS volume. If shared Caddy already runs, validate its project name and update it in place.
+
+```sh
+ops/stack caddy up -d --no-build --pull never caddy
+ops/smoke caddy
+```
+
+Check external TLS, AoM login, downloads and private-path denials. On failure restore the retained proxy. Do not activate AoE yet.
+
+### 2. One shared session producer
+
+Use the private repository's own build and Compose project. No AoE or AoM release script starts this service. Confirm both account entitlements, Guard source, writable UID 10001 directories and distinct consumer volume names. Run the following from the token checkout, keeping its image tag independent of RELEASE.
+
+```sh
+export RELIC_IMAGE="relic-token-server:$(git rev-parse --short=12 HEAD)"
+export RELIC_ENV_FILE=/etc/stats/relic.env
+relic_stack() {
+  docker compose --env-file "$RELIC_ENV_FILE" -p relic-token-server -f compose.yaml "$@"
+}
+relic_stack config --quiet
+RELIC_ENV_FILE=/dev/null docker compose --env-file /dev/null -f compose.yaml build relic-token-server
+scripts/check-image
+```
+
+For a maFile append `-f compose.mafile.yaml` immediately after `-f compose.yaml` in the function. Stop previous writers, including legacy jobs, before starting the service. Keep old writers disabled across restarts.
+
+```sh
+relic_stack up -d --no-build --pull never --wait --wait-timeout 180
+relic_stack exec -T relic-token-server /app/.venv/bin/python server.py
+relic_stack exec -T relic-token-server /app/.venv/bin/python -c 'import server; print({g.title:g.path.stat().st_mtime_ns for g in server.GAMES})'
+```
+
+Repeat the timestamp check after renewal. Both must advance. Health only verifies local files. Confirm acceptance through both consumers before final traffic changes. If authentication fails, stop and investigate in the private project. Do not start a second producer.
+
+### 3. AoMStats
+
+Return to the existing AoM release process. Verify the selected version includes the shared Caddy alias and the read-only Athens consumer. Run `./deploy.sh` from its usual release workstation and clean main checkout only when authorized for a normal AoM release. That script owns its version bump, push, build, migrations and remote restart. For a previously built compatible release use the script's version argument. Do not build AoM through this repository or use the AoE release ID for it.
+
+Check the existing AoM deployment's health, current lobby observations after token rotation, queue progress, downloads and regular sign-in. On failure use the AoM release's own rollback path and confirm it cannot start a duplicate proxy or token writer.
+
+## 4. AoE Stats Next installation and updates
+
+Start here for later AoE releases after the build gate. Existing Caddy, AoM and the token server stay running. From the AoE checkout, verify the exact approved SHA, sibling provider revision, backup and host settings. No historical import is part of this operation.
+
+```sh
+test "$RELEASE" = "$(git rev-parse HEAD)"
+python3 ops/check_topology.py --siblings
+ops/preflight
+ops/stack aoe pull init web
+for service in data web
+do
+  docker image inspect "ghcr.io/jerkeeler/aoestats-next-$service:sha-$RELEASE" --format '{{json .RepoDigests}}'
+done
+```
+
+Compare digests to the workflow summary before starting. On first install pull the reviewed infrastructure images with `ops/stack aoe pull postgres redis broker`. Coordinate later database and broker upgrades separately. When the optional owner site is needed, pull `ops/stack owner pull admin`, verify its digest and follow [private administration](../PATCHES.md). Stop any previous owner instance before changing its credentials.
+
+```sh
+ops/stack aoe up -d --no-build --pull never
+ops/stack aoe ps -a
+ops/stack aoe exec -T maintenance /app/.venv/bin/python -m aoestats.integrations.relic.provider
+```
+
+Expect init to exit zero, one Beat scheduler and the remaining services to stay running. On first install an initial sweep can be queued with `ops/stack aoe exec -T maintenance /app/.venv/bin/python -c 'from aoestats.workers.jobs import sweep; sweep.delay()'`. Check patch assignment privately. Wait for real games and a completed sweep. Never seed production with fixtures.
+
+```sh
+ops/ready
+```
+
+This checks lobby freshness, ladder progress, a recently completed match, statistics refresh, overdue work, public responses, private-path denial and Caddy upstream access. During quiet periods wait for real activity. Updates recreate changed services in place and can briefly interrupt requests. The first deployment remains private until route activation.
+
+## Activate and observe
+
+For initial activation only, confirm the DNS, CDN, certificate and rollback plan, both token renewals and the authority to move traffic. Run `ops/edge publish` to check readiness, validate and reload the route. On reload failure the command restores the previous route file. Confirm actual running state independently. Routine AoE releases leave this route in place.
+
+Run `ops/smoke aoe` after activation or an update. Check both origins externally, including TLS and the www redirect. Confirm statistics, downloads when available and the next sweep. Record UTC times, image digests, revision set, aggregate health and outstanding checks without credentials. Recheck at 24 hours and after the first weekly export.
+
+For failed initial activation restore prior traffic, drain and run `ops/edge withdraw` and `ops/smoke caddy`. For exposure withdraw immediately. For a failed update, repeat step 4 with the previous compatible checkout, image SHA and private codec revision. Keep volumes. Escalate any destructive restore decision to the operator.

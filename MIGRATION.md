@@ -67,7 +67,7 @@ The rehearsal runs the merge and rolls it back. Review staged, overlapping and i
 
 5. Install the trusted provider as described in [the provider setup](README.md#match-provider) for optional raw recovery. Run `uv run python -m scripts.migration.recover` to attempt unprocessed games and review `select problem,count(*) from inbox group by 1`. Run `uv run python -m scripts.patches --backfill` and verify the results below. Keep original replay details in legacy.
 
-6. Run the live Compose init service or `uv run python -m scripts.setup.bootstrap` with the maintenance connection and a separate private `WEB_DB_PASSWORD`. Use the dedicated `aoestats_web` account for the preview. Verify summary and matchup reads and check that raw payloads, player IDs and the legacy schema remain inaccessible. Switch production only after verifying counts, permissions, latency and mappings. Retain both originals for rollback.
+6. Run the live Compose init service or `uv run python -m scripts.setup.bootstrap` with the maintenance connection and distinct private `WEB_DB_PASSWORD` and `WORKER_DB_PASSWORD` values. Use the dedicated `aoestats_web` account for the preview. Verify summary and matchup reads and check that raw payloads, player IDs and the legacy schema remain inaccessible. Switch production only after verifying counts, permissions, latency and mappings. Retain both originals for rollback.
 
 ## Historical dump archive
 

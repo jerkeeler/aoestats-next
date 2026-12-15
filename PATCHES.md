@@ -2,22 +2,26 @@
 
 ## Private administration
 
-Set these variables in the ignored root `.env` for Compose. For local Vite, put the first two in `frontend/.env.local` as well.
+The public build has no owner or login routes. The optional owner build connects as `aoestats_admin` and has no shared Redis cache. Steam OpenID verifies one configured owner. Sessions last one day and logout revokes them.
 
-| Variable | Purpose |
-| --- | --- |
-| `ADMIN_STEAM_ID` | One 17-digit SteamID64. Missing or malformed values disable login and admin access. |
-| `SITE_ORIGIN` | Exact site origin including the port if needed. Use HTTPS in production. The default is `https://aoestats.io`. |
-| `DISCORD_WEBHOOK_URL` | Discord webhook for the maintenance worker. Leave blank to disable delivery. Keep it out of frontend configuration and logs. |
+For a server configured by the [agent runbook](docs/AGENT-ROLLOUT.md), set `ADMIN_STEAM_ID` to the owner's 17-digit SteamID64 and `ADMIN_DB_PASSWORD` to a distinct URL-safe random value in the protected `aoe.env`. Leave the password absent for a disabled login. The optional `DISCORD_WEBHOOK_URL` goes only to maintenance. Leave it blank to disable delivery.
 
-Visit `/login` directly. Steam OpenID verifies the owner and returns to `/login/callback`. No Steam API key is required. The public site has no sign-in link. The first successful login creates a user. Sessions expire after one day and sign-out revokes the session. The server verifies ownership on every admin request.
+Provision roles during bootstrap. When changing credentials later, stop the owner process first and rerun bootstrap in the maintenance window. Use the same RELEASE and STATS_CONFIG as the public stack.
+
+```sh
+ops/stack owner pull admin
+ops/stack aoe run --rm --no-deps init
+ops/stack owner up -d --no-build --no-deps --pull never admin
+```
+
+From the operator workstation run `ssh -N -L 127.0.0.1:5376:127.0.0.1:5376 user@server` with the correct SSH destination. Use a dedicated browser profile at `http://localhost:5376/login`. Steam returns to the same origin. The Compose owner overlay fixes this origin on loopback. Keep it off all proxy networks. Close the tunnel and run `ops/stack owner stop admin` when finished. To disable login, stop the owner before removing its password and rerun bootstrap. Previously established database sessions survive a role login change.
 
 - `/admin/patches` lists new builds, accepts manual additions and lets the owner edit existing releases. Times are UTC. Unchecking **Published** hides a patch from ranked statistics and keeps the calendar record. Patch changes take effect when the maintenance worker runs. Refresh the page to check completion.
 - `/admin/changelog` publishes, edits and removes public changelog entries immediately. Write entries in Markdown. A preview above the save button uses the same renderer as the public page. Removal requires confirmation.
 
 ## Setup and operation
 
-Run the Compose init service on upgrade to create the tables and grant the web role limited write access. For standalone development, run `uv run python -m aoestats.db.schema` from `backend` with the maintenance database URL. Use the normal Celery Beat and maintenance services or run `uv run --env-file ../.env python -m scripts.patch_watch` with `DATABASE_URL` set for a standalone collector. The optional command `uv run --env-file ../.env python -m aoestats.integrations.discord` sends a real test message.
+Run the Compose init service on upgrade to create the tables and grant public view access and separate operator and worker privileges. For standalone development, run `uv run python -m aoestats.db.schema` from `backend` with the maintenance database URL. Use the normal Celery Beat and maintenance services or run `uv run --env-file ../.env python -m scripts.patch_watch` with `DATABASE_URL` set for a standalone collector. The optional command `uv run --env-file ../.env python -m aoestats.integrations.discord` sends a real test message.
 
 1. Every minute, the maintenance worker checks ranked games from the last 24 hours for unrecognized game mod IDs since the latest patch. It keeps one pending review per build and records the earliest observed game time. Older, custom and tournament games do not trigger alerts.
 2. A match can supply binary and data checksums when its match ID and build agree. The worker also tries the Relic history lookup. Age II responses can omit these values. The owner can still review a build and supply checksums manually.

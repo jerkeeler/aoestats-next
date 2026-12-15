@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1480" height="1060" viewBox="0 0 1480 1060" role="img" aria-labelledby="title desc">
+  <title id="title">AoE Stats and AoMStats on one Docker host</title>
+  <desc id="desc">Caddy proxies to two separate sites. Each uses its own database and queues. One Relic token worker signs into Steam once and writes separate Athens and Age II volumes. Only selected collectors read sessions and load private codec packages. The AoE owner site is reachable only by a local tunnel.</desc>
+  <defs>
+    <style>
+      text {font: 20px 'Helvetica Neue',Arial,sans-serif; fill:#41566b}
+      .h1 {font-size:42px; font-weight:700; fill:#142940; letter-spacing:-1px}
+      .h2 {font-size:26px; font-weight:700; fill:#142940}
+      .h3 {font-size:22px; font-weight:650; fill:#142940}
+      .tag {font-size:15px;font-weight:700;letter-spacing:2px}
+      .mono {font:17px Menlo,monospace}
+      .white {fill:#fff}
+      .a {fill:#006c65} .b {fill:#2358a6} .gold {fill:#ffda91}
+      .line {fill:none;stroke:#58758e;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;marker-end:url(#tip)}
+      .data {fill:none;stroke:#f7cc7f;stroke-width:3;stroke-dasharray:7 5;marker-end:url(#up)}
+      .card {fill:white;stroke:#cfdae4;stroke-width:1.5}
+    </style>
+    <marker id="tip" orient="auto" markerWidth="8" markerHeight="8" refX="7" refY="4"><path d="M0 0L8 4L0 8Z" fill="#58758e"/></marker>
+    <marker id="up" orient="auto" markerWidth="8" markerHeight="8" refX="7" refY="4"><path d="M0 0L8 4L0 8Z" fill="#f7cc7f"/></marker>
+    <g id="db" fill="none" stroke="currentColor" stroke-width="2.5">
+      <path d="M0 7v28c0 10 40 10 40 0V7M0 21c0 10 40 10 40 0"/>
+      <ellipse cx="20" cy="7" rx="20" ry="7"/>
+    </g>
+    <g id="site" stroke="currentColor" stroke-width="2.5" fill="none">
+      <rect width="43" height="36" rx="5"/><path d="M0 11h43M7 6h3m3 0h3M8 19h20M8 26h13"/>
+    </g>
+  </defs>
+  <rect width="1480" height="1060" fill="#f5f8fb"/>
+  <text x="56" y="48" class="tag b">SINGLE SERVER  /  DOCKER COMPOSE</text>
+  <text x="54" y="103" class="h1">AoMStats and AoE Stats Next</text>
+  <text x="1420" y="61" text-anchor="end" class="tag">DEPLOYMENT DESIGN</text>
+  <text x="1420" y="94" text-anchor="end">December 2026</text>
+  <rect x="55" y="137" width="1370" height="110" rx="16" fill="#132c45"/>
+  <circle cx="113" cy="192" r="26" fill="none" stroke="#97e5e1" stroke-width="2.5"/>
+  <path d="M87 192h52M113 166q-24 26 0 52q24-26 0-52Z" stroke="#97e5e1" stroke-width="2.5" fill="none"/>
+  <text x="163" y="200" class="h3 white">Public traffic</text>
+  <path d="M335 192h95m-12-10l12 10-12 10" stroke="#97e5e1" stroke-width="3" fill="none"/>
+  <text x="474" y="183" class="h2 white">Caddy</text>
+  <text x="474" y="217" class="white">TLS and host routing  ·  80 / 443</text>
+  <path d="M860 159v65" stroke="#40597a"/>
+  <text x="898" y="183" class="h3 gold">Separate proxy networks</text>
+  <text x="898" y="216" class="white">Only the public frontends join Caddy.</text>
+  <rect x="55" y="280" width="670" height="460" rx="18" fill="#e1f2ee"/>
+  <rect x="755" y="280" width="670" height="460" rx="18" fill="#e5eefc"/>
+  <path class="line" d="M390 248v96"/><path class="line" d="M1090 248v96"/>
+  <text class="h2 a" x="82" y="322">AoMStats</text><text class="mono a" x="697" y="320" text-anchor="end">aomstats.io</text>
+  <text class="h2 b" x="782" y="322">AoE Stats Next</text><text class="mono b" x="1397" y="320" text-anchor="end">aoestats.io</text>
+  <rect x="80" y="350" width="620" height="92" rx="11" class="card"/>
+  <use href="#site" x="106" y="378" color="#006c65"/>
+  <text x="176" y="389" class="h3">SvelteKit frontend</text>
+  <text x="176" y="418">Caddy also serves approved CSVs and replays.</text>
+  <rect x="780" y="350" width="620" height="92" rx="11" class="card"/>
+  <use href="#site" x="806" y="378" color="#2358a6"/>
+  <text x="876" y="389" class="h3">Public SvelteKit build · GitHub Actions</text>
+  <text x="876" y="418">Published views, Redis cache and weekly Parquet</text>
+  <path d="M1090 443v28" class="line"/><path d="M390 443v28" class="line"/>
+  <rect x="80" y="478" width="620" height="90" rx="11" class="card"/>
+  <use href="#db" x="107" y="500" color="#006c65"/>
+  <text x="176" y="516" class="h3">PostgreSQL and Redis</text>
+  <text x="176" y="546">Application data, cache and task queues</text>
+  <rect x="780" y="478" width="620" height="90" rx="11" class="card"/>
+  <use href="#db" x="807" y="500" color="#2358a6"/>
+  <text x="876" y="516" class="h3">PostgreSQL and two Redis services</text>
+  <text x="876" y="546">Separate roles, cache and durable task broker</text>
+  <path class="line" d="M390 603v-29"/><path class="line" d="M1090 603v-29"/>
+  <rect x="80" y="606" width="620" height="110" rx="11" fill="#006c65"/>
+  <text x="106" y="641" class="h3 white">AoM collectors and Celery</text>
+  <text x="106" y="672" class="white">Lobby fetcher, workers, scheduler and task API</text>
+  <text x="106" y="699" class="white">AoMStats releases independently via deploy.sh.</text>
+  <rect x="780" y="606" width="620" height="110" rx="11" fill="#2358a6"/>
+  <text x="806" y="641" class="h3 white">AoE collectors and Celery</text>
+  <text x="806" y="672" class="white">Lobby poller, priority, maintenance and Beat</text>
+  <text x="806" y="699" class="white">Maintenance publishes weekly files for the web.</text>
+  <rect x="55" y="760" width="1370" height="194" rx="16" fill="#132c45"/>
+  <path d="M390 788v-65" class="data"/><path d="M1090 788v-65" class="data"/>
+  <text x="83" y="809" class="tag gold">ATHENS SESSION</text><text x="783" y="809" class="tag gold">AGE II SESSION</text>
+  <text x="83" y="846" class="h3 white">Athens ticket  →  relic-tokens</text>
+  <text x="783" y="846" class="h3 white">Age II ticket  →  relic-age2-tokens</text>
+  <text x="83" y="878" class="white">Read-only for lobby, queue worker and optional CLI</text>
+  <text x="783" y="878" class="white">Read-only for the lobby poller</text>
+  <path d="M740 789v96M82 900h1315" stroke="#415a76"/>
+  <text x="740" y="933" text-anchor="middle" class="h3 white">One Relic token server  ·  One Steam login  ·  Two independent session files</text>
+  <text x="56" y="1002" class="tag b">OWNER ACCESS</text>
+  <text x="237" y="1003" class="h3">SSH tunnel  →  optional AoE owner build  →  restricted database role</text>
+  <text x="237" y="1035">Bound to loopback only. No public proxy route or shared web cache.</text>
+</svg>

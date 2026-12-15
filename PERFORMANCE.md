@@ -29,7 +29,7 @@ psql "$DATABASE_URL" -f scripts/benchmarks/bench.sql
 uv run python -m scripts.benchmarks.bench
 uv run python -m aoestats.db.schema
 psql "$DATABASE_URL" -c 'insert into patch select i,current_date-(10-i),true from generate_series(1,10)i'
-(cd ../frontend && npm run build && HOST=127.0.0.1 PORT=5276 REDIS_URL=redis://127.0.0.1:56382 node build)
+(cd ../frontend && npm run build && HOST=127.0.0.1 PORT=5276 REDIS_URL=redis://127.0.0.1:56382 node build/public)
 ```
 
 In another terminal run `cd backend && uv run python -m scripts.benchmarks.bench_http`. Use a fresh stats_state version for a cache miss. The SQL script seeds its random generator. Timings vary with host load.
