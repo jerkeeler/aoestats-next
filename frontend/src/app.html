@@ -6,7 +6,7 @@
     <link rel="icon" href="/favicon.png" />
     <script nonce="%sveltekit.nonce%">
       const media = matchMedia('(prefers-color-scheme: dark)');
-      let pref = 'system';
+      let pref = 'dark';
       try {
         pref = localStorage.getItem('aoe-theme') || pref;
       } catch {}
@@ -22,6 +22,19 @@
       paint();
     </script>
     %sveltekit.head%
+    <script nonce="%sveltekit.nonce%">
+      // Only the public layout includes the tracker on aoestats.io.
+      const tracker = document.querySelector('script[data-plausible-endpoint]');
+      if (tracker) {
+        window.plausible ||= function () {
+          (window.plausible.q ||= []).push(arguments);
+        };
+        window.plausible.init ||= function (options) {
+          window.plausible.o = options || {};
+        };
+        window.plausible.init({ endpoint: tracker.dataset.plausibleEndpoint });
+      }
+    </script>
   </head>
   <body>
     <div style="display: contents">%sveltekit.body%</div>

@@ -20,6 +20,8 @@ const { chromium } = require('playwright'),
       await p.waitForLoadState('networkidle');
       const theme = async (t) =>
         await p.waitForFunction((t) => document.documentElement.dataset.theme === t, t);
+      await theme('dark');
+      assert.equal(await p.getByLabel('Theme').inputValue(), 'dark');
       await p.emulateMedia({ colorScheme: 'dark' });
       await theme('dark');
       await p.getByLabel('Theme').selectOption('light');
@@ -28,6 +30,11 @@ const { chromium } = require('playwright'),
       await theme('light');
       await p.getByLabel('Theme').selectOption('system');
       await theme('dark');
+      await p.emulateMedia({ colorScheme: 'light' });
+      await theme('light');
+      await p.reload({ waitUntil: 'networkidle' });
+      assert.equal(await p.getByLabel('Theme').inputValue(), 'system');
+      await theme('light');
       const patch = await p.locator('[name=patch]').inputValue();
       assert.notEqual(patch, 'all');
       await p.getByText('Civilizations', { exact: true }).first().click();

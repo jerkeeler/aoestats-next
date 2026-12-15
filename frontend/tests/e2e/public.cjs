@@ -90,6 +90,8 @@ async function checkPreviews(browser, origin) {
     assert(await repo.locator('svg[aria-hidden=true]').isVisible());
     assert.match(response.headers()['content-security-policy'], /frame-ancestors 'none'/);
     assert.match(response.headers()['content-security-policy'], /script-src [^;]*'nonce-/);
+    assert.equal(await page.locator('script[src*="plausible"]').count(), 0);
+    assert.equal(await page.evaluate(() => typeof window.plausible), 'undefined');
     assert(scripts.length > 0);
     const privateData = /\/(admin|login)\b|aoe_session|steamcommunity\.com|ADMIN_STEAM_ID|DATABASE_URL|patch_review|profile_id|source_fields|replay_summary_raw/i;
     for (const body of [await response.text(), ...(await Promise.all(scripts))])
