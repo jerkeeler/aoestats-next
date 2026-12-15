@@ -2,6 +2,8 @@
 
 SvelteKit renders ranked and tournament statistics from published PostgreSQL views. Python and SQLAlchemy Core own schema creation, imports and ingestion. A separate optional owner build handles administration.
 
+Start with [architecture and decisions](docs/ARCHITECTURE.md) to trace a match from discovery to the dashboard. [AGENTS.md](AGENTS.md) maps common changes to their runbooks and tests.
+
 ## Production
 
 See the [security and architecture review](docs/REVIEW.md), [operator rollout guide](docs/ROLLOUT.md), [agent runbook](docs/AGENT-ROLLOUT.md) and [architecture diagram](docs/architecture.svg). These cover the single-server Compose installation, one shared Relic token worker and the cold start without historical imports. Keep the [Redux migration guide](MIGRATION.md) for a later release.
@@ -47,6 +49,8 @@ These pages are hidden from navigation and still work by direct URL. Hiding a li
 Patch preview (`/preview`) was removed and returns 404. Reintroducing it would require a new decision about displaying unpublished patches.
 
 ## Run locally
+
+To **watch real lobbies on the development Mac**, follow the [local lobby runbook](docs/LOCAL-LIVE.md). It uses `aoe_lobby`. The commands below set up the separate demo, and the standard Compose stack defaults to `aoe`.
 
 Use Node 22.22, uv, Docker Compose and the PostgreSQL client tools. Compose publishes PostgreSQL and the cache on loopback. The included password is for local development.
 
@@ -198,7 +202,7 @@ From the root with the local aoe DATABASE_URL shown above, use the dedicated emp
 (cd backend && DATABASE_URL="${DATABASE_URL}_test" uv run pytest)
 (cd frontend && npx vitest run && npm run check && npm run build)
 (cd frontend && export CHROME_CHANNEL=chrome DEMO_URL=http://127.0.0.1:5274 DATABASE_URL="${DATABASE_URL}_demo"
- for suite in controls patch-history map-matchup navigation ranked insights public
+ for suite in controls patch-history map-matchup navigation ranked insights match-count public
  do node "tests/e2e/$suite.cjs" || exit 1
  done)
 ```

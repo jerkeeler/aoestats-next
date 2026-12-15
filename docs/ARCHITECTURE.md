@@ -1,0 +1,76 @@
+# AoE Stats Next architecture and decisions
+
+PostgreSQL owns the match history, processing state and published statistics. Python workers write them. SvelteKit reads them through a restricted login. A web restart can therefore leave collection running, and the site can serve the last committed statistics during an upstream outage.
+
+The [deployment diagram](architecture.svg) shows the host and network boundaries. This diagram follows one ranked match through the standard live stack.
+
+```mermaid
+flowchart TD
+    Session["Shared session producer"] -->|Age II file, read only| Lobby["Lobby poller"]
+    Lobby -->|Complete snapshots| Live["PostgreSQL live_scan and live_match"]
+    Live -->|Claim due IDs| Dispatch["Dispatch"]
+    Beat["Celery Beat"] -->|Schedule recovery| Dispatch
+    Dispatch --> Broker["Redis broker"]
+    Broker --> Priority["Priority worker"]
+    Beat -->|Schedule ladder sweep via broker| Maintenance["Maintenance worker"]
+    Priority -->|History by match ID| Ingest["Validate and ingest"]
+    Maintenance -->|Recent profile histories| Ingest
+    Ingest --> Records["PostgreSQL game, seat and pending_game"]
+    Records --> Refresh["Refresh summaries and stats_state"]
+    Refresh --> Views["Published views"]
+    Views --> Web["SvelteKit public site and API"]
+    Refresh -->|After commit, publish total| Cache["Disposable Redis cache"]
+    Web <-->|Read total and cache reports| Cache
+```
+
+## Discovery and delivery
+
+**Two collectors cover different gaps.** [Lobby snapshots](../backend/aoestats/integrations/relic/lobbies.py) detect games quickly. The [poller](../backend/aoestats/workers/lobbies.py) compares complete scans because a missing page could otherwise make hundreds of games appear to end at once. A rejected, malformed, repeating or capped scan leaves the previous snapshot intact. A successful empty response can still be misleading. Check the build settings and session if a busy period suddenly shows zero lobbies.
+
+The [ladder collector](../backend/aoestats/workers/collector.py) checks top profiles and advances saved pages across eight ladders. It fetches recent histories for changed or stale profiles. A 15-minute sweep can recover matches missed between scans or during outages. Its history window is finite, so collection cannot guarantee every ranked game. The [local lobby-only setup](LOCAL-LIVE.md) deliberately disables this sweep to measure the lobby path in isolation.
+
+**PostgreSQL tracks outstanding work.** The [delivery code](../backend/aoestats/workers/jobs.py) can safely retry a task even if a broker message was lost or delivered twice.
+
+| Transition in [live_match](../backend/aoestats/db/live.sql) | Reason |
+| --- | --- |
+| `live` → `pending` | A complete scan no longer sees the ID. The same transaction records `missing_at` and advances `live_scan`. Results may still be unavailable. |
+| `pending` with a lease | Dispatch claims up to ten IDs for 90 seconds. The priority worker fetches history outside the database transaction. Only the matching lease can finish the job. Beat checks for due work every five seconds. |
+| `pending` or `failed` → `live` | The lobby reappeared. Clearing the lease prevents a late response from completing an obsolete request. |
+| `pending` → `done` or `ignored` | A new or already stored game counts as done. Unsupported results are skipped. A done row can refer to a game the ladder sweep already stored. |
+| `pending` → retry or `failed` | Missing results, lookup errors and invalid records retry with backoff from five seconds to five minutes. The ninth unsuccessful attempt ends automatic retry. |
+
+Daily cleanup removes finished and ignored monitoring rows after one day and failed rows after 30 days. Use `game` for durable history. Use `live_match` to diagnose recent delivery. The Redis broker persists messages with eviction disabled. The separate web cache may evict entries under pressure.
+
+## Writes and corrections
+
+1. [Parsing](../backend/aoestats/matches/parsing.py) chooses dated civilization mappings, validates both teams and computes game duration and average pregame Elo. The [provider contract](../backend/aoestats/integrations/relic/provider.py) keeps private decoding and session handling outside this repository. [Ingestion](../backend/aoestats/matches/ingest.py) keeps a sanitized problem and at most a validated build ID in new inbox payloads. Recovery fetches a fresh record by ID.
+2. A Relic game uses the key `r:<match ID>`. Only a successful insert adds seats and a `pending_game` row, in the same transaction. This protects both paths against duplicates. The web cache can disappear without losing pending work.
+3. [Summary refresh](../backend/aoestats/db/summary.py) consumes pending IDs, updates both aggregate tables and changes the count, timestamp and revision in `stats_state` atomically. A rollback preserves pending work. Existing game corrections require rebuilding the affected groups because the incremental path only adds new games.
+4. [Patch assignment](../backend/aoestats/patches.py) prefers the matching game mod ID. Otherwise it uses the latest release effective at game start. A date-only release starts at midnight UTC. [Owner approvals](../backend/aoestats/patch_review.py) queue work for maintenance so reassignment and summary changes share a transaction. Preserve locked historical assignments. See [patch operations](../PATCHES.md) for exceptions such as renumbering.
+
+When changing transactions, preserve the PostgreSQL advisory lock order. Ingestion takes the calendar lock (`491725`) shared and calendar changes take it exclusively before summary refresh (`491721`). The collector (`491722`) and lobby poller (`491723`) each hold a separate session lock to prevent overlapping runs. These locks do not prevent duplicate scheduling.
+
+## Statistics and counts
+
+The public page loader and [stats API](../frontend/src/routes/api/stats/+server.ts) share [report()](../frontend/src/lib/server/stats.ts). The API also adapts older Redux parameters through [legacy.ts](../frontend/src/lib/legacy.ts). Preserve the same filter meaning across both entry points and [Insights](../frontend/src/lib/server/insights.ts).
+
+| Reading | Scope and freshness |
+| --- | --- |
+| `live_scan.ranked_count` | Ranked lobbies visible in the last complete scan. Games can still be in progress. |
+| Homepage ticker and `/api/match-count` | All stored games across modes and patches. The [ticker](../frontend/src/lib/MatchTicker.svelte) polls every five seconds while visible and retains its last good value on errors. |
+| Footer | The same database total and summary time, cached for one minute by [siteData()](../frontend/src/lib/server/site.ts). |
+| Ranked page and `/api/stats` | Eligible published results for the selected mode, patch, map, mirrors and Elo range. The ticker can advance without changing a filtered report. |
+
+**Keep the fast and detailed queries equivalent.** Ranked summaries include games with more than one seat and durations from 300 to 10,800 seconds inclusive. Map share counts games, civilization share counts selections, and opponent comparisons pair seats on opposite teams. A team game contributes multiple pairs.
+
+- [elo_stats](../backend/aoestats/db/aggregate.sql) stores the ceiling of average Elo. Integer bounds use `low < elo <= high`, so a game at 1199.5 and one at 1200 both belong in the band ending at 1200. The original average remains on `game`.
+- `matchup_stats` uses 100-point cells to limit the number of civilization pairs stored. A boundary at 1250 cuts a cell in half. The query must use game and seat rows for that comparison. Map filters and detail pages also need information absent from the summaries. See the [benchmark](../PERFORMANCE.md).
+
+**Cache invalidation follows commits.** [Report keys](../frontend/src/lib/server/cache.ts) include the statistics revision and a hash of query inputs. New revisions bypass old results. The [live total](../backend/aoestats/workers/match_count.py) instead publishes the absolute committed count under `aoe:match-count:<database>`. Redis WATCH guards concurrent publishers. A sweep republishes even on an idle cycle. The key expires after 15 minutes and the [endpoint](../frontend/src/routes/api/match-count/+server.ts) falls back to PostgreSQL on a miss or outage. A valid but stale cache value can survive until refresh or expiry.
+
+## Publication and deployment
+
+- [Bootstrap](../backend/scripts/setup/bootstrap.py) provisions roles and [explicit views](../backend/aoestats/db/access.sql). The public login resolves unqualified tables in `published`. Worker grants cover ingestion and maintenance. The owner login can queue patch edits and manage news and sessions. For a new field, decide separately whether the public views, API and weekly downloads should expose it.
+- [Vite](../frontend/vite.config.ts) selects separate public and owner routes and hooks at build time. Keep owner code in [src/owner](../frontend/src/owner) and its server hook. Exercise both builds and access denials when changing shared modules. Hiding a navigation link leaves the route reachable.
+- [Weekly exports](../backend/aoestats/exports) publish selected fields from a consistent snapshot. Recovery needs a [private archive](../MIGRATION.md#backups-and-recovery). Historical import is a separate operation from starting collection on a fresh database.
+- The [image workflow](../.github/workflows/images.yml) tests the data, public and owner images on branch pushes. Successful pushes to main also publish SHA-tagged images. Deployment is a separate [operator action](AGENT-ROLLOUT.md). AoMStats shares Caddy and the session producer with AoE. It retains its own releases, data and queues.
