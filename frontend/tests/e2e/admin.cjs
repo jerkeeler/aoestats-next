@@ -148,6 +148,8 @@ async function run() {
       assert.match(await page.locator('meta[name=description]').getAttribute('content'), /patches/);
       assert.match(r.headers()['x-robots-tag'], /noindex/);
       assert.match(r.headers()['cache-control'], /no-store/);
+      assert.doesNotMatch(r.headers()['content-security-policy'], /plausible/);
+      assert.equal(await page.evaluate(() => typeof window.plausible), 'undefined');
       assert(await page.locator('link[href*="/_owner/"]').count());
       assert.equal(await page.locator('link[href*="/_app/"]').count(), 0);
       await page.getByText('Add a patch manually').click();

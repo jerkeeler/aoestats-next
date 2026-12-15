@@ -34,10 +34,10 @@
     return patchLabel(number, descriptions.get(number));
   }
   let context = $derived(data.ranked ? selectionTitle(f, descriptions.get(f.patch)) : '');
-  let theme = $state('system');
+  let theme = $state('dark');
   onMount(() => {
     try {
-      theme = localStorage.getItem('aoe-theme') || 'system';
+      theme = localStorage.getItem('aoe-theme') || theme;
     } catch {
       // Storage may be disabled in a private browsing session.
     }
