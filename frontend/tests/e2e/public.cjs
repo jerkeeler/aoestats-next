@@ -85,6 +85,9 @@ async function checkPreviews(browser, origin) {
     const response = await page.goto(origin, { waitUntil: 'networkidle' });
     assert.equal(response.status(), 200);
     await page.getByText(/Sample data/i).first().waitFor();
+    const repo = page.locator('footer').getByRole('link', { name: 'View on GitHub' });
+    assert.equal(await repo.getAttribute('href'), 'https://github.com/jerkeeler/aoestats-next');
+    assert(await repo.locator('svg[aria-hidden=true]').isVisible());
     assert.match(response.headers()['content-security-policy'], /frame-ancestors 'none'/);
     assert.match(response.headers()['content-security-policy'], /script-src [^;]*'nonce-/);
     assert(scripts.length > 0);

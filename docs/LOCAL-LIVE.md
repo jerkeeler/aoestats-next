@@ -12,7 +12,7 @@ Use this runbook for a **lobby-only watch on the development Mac**. The goal is 
 
 The local helper `private/tailnet/stack` is ignored by Git. It uses the existing PostgreSQL and web cache, a separate Compose project and broker, and the external provider overlay. It disables the ranked sweep in Beat. A fresh clone will lack this helper. Recreate those settings in a private override before using these commands. Plain `docker compose up` uses different defaults.
 
-From the repository root, check the existing services, session producer and tailnet route. These commands leave services unchanged.
+Configure [local PostgreSQL credentials](../README.md#local-postgresql-credentials) before using Compose. From the repository root, check the existing services, session producer and tailnet route. These commands leave services unchanged.
 
 ```sh
 docker compose ls -a

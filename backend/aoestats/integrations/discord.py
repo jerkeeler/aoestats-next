@@ -6,6 +6,8 @@ import re
 
 import httpx
 
+from aoestats.integrations import private_request
+
 LOG = logging.getLogger(__name__)
 
 
@@ -13,10 +15,8 @@ def send(content, message_id=None):
     webhook = os.environ.get("DISCORD_WEBHOOK_URL", "").strip()
     if not re.fullmatch(r"https://discord\.com/api/webhooks/\d+/[\w.-]+", webhook):
         raise RuntimeError("Missing or invalid DISCORD_WEBHOOK_URL")
-    # Celery configures root-level INFO logging. HTTPX normally includes the URL.
-    logging.getLogger("httpx").setLevel(logging.WARNING)
     url = f"{webhook}/messages/{message_id}" if message_id else webhook
-    try:
+    with private_request("Discord webhook request failed"):
         response = httpx.request(
             "PATCH" if message_id else "POST",
             url,
@@ -24,15 +24,16 @@ def send(content, message_id=None):
             timeout=8,
             json={"content": content, "allowed_mentions": {"parse": []}},
         )
-        if message_id and response.status_code == 404:
-            return message_id
-        if response.status_code != 200:
-            raise RuntimeError(f"Discord returned HTTP {response.status_code}")
+    if message_id and response.status_code == 404:
+        return message_id
+    if response.status_code != 200:
+        raise RuntimeError(f"Discord returned HTTP {response.status_code}")
+    try:
         result = response.json()
         if not str(result["id"]).isdigit() or result["content"] != content:
             raise ValueError
         return str(result["id"])
-    except (httpx.HTTPError, ValueError, TypeError, KeyError):
+    except (ValueError, TypeError, KeyError):
         raise RuntimeError("Could not confirm Discord webhook delivery") from None
 
 

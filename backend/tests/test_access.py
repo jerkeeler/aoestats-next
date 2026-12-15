@@ -2,14 +2,18 @@
 
 import logging
 import secrets
+import traceback
 
 import httpx
 import pytest
 from sqlalchemy.exc import ProgrammingError
 
+from aoestats.db.connection import engine
 from aoestats.db.summary import refresh
+from aoestats.integrations import discord
 from aoestats.integrations.relic.client import request
-from aoestats.integrations.relic.provider import require_provider
+from aoestats.integrations.relic.lobbies import snapshot
+from aoestats.integrations.relic.provider import match_settings, require_provider
 from aoestats.patch_review import detect, publish
 from aoestats.workers import collector, jobs, lobbies
 from scripts.setup.bootstrap import provision
@@ -140,18 +144,53 @@ def test_reused_or_invalid_password_refused(provisioned, monkeypatch):
         provision(provisioned)
 
 
-def test_provider_failure_is_sanitized(monkeypatch):
-    def failed(*args):
-        raise RuntimeError("secret provider details")
+def test_database_url_parse_errors_do_not_echo_credentials(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "postgresql://user:fixture-password")
+    with pytest.raises(ValueError, match="^Invalid DATABASE_URL$") as exc:
+        engine()
+    assert "fixture-password" not in "".join(traceback.format_exception(exc.value))
 
-    monkeypatch.setattr(require_provider(), "community", failed)
-    with pytest.raises(RuntimeError, match="^Relic request failed$") as exc:
-        request(None, "test")
-    assert exc.value.__suppress_context__
+
+@pytest.mark.parametrize(
+    "method,call",
+    [
+        ("community", lambda: request(None, "test")),
+        ("lobby_page", lambda: snapshot(None)),
+        ("settings", lambda: match_settings({})),
+    ],
+)
+def test_provider_failure_is_sanitized(monkeypatch, method, call):
+    class ProviderError(Exception):
+        pass
+
+    def failed(*args):
+        raise ProviderError("secret provider details")
+
+    monkeypatch.setattr(require_provider(), method, failed)
+    with pytest.raises(RuntimeError) as exc:
+        call()
+    assert "secret provider details" not in "".join(
+        traceback.format_exception(exc.value)
+    )
+
+
+def test_discord_request_failure_is_sanitized(monkeypatch):
+    monkeypatch.setenv(
+        "DISCORD_WEBHOOK_URL", "https://discord.com/api/webhooks/123/fixture"
+    )
+
+    def failed(method, url, **kwargs):
+        raise RuntimeError(url)
+
+    monkeypatch.setattr(httpx, "request", failed)
+    with pytest.raises(RuntimeError) as exc:
+        discord.send("test")
+    assert "/webhooks/" not in "".join(traceback.format_exception(exc.value))
 
 
 def test_httpx_request_not_logged(caplog):
-    caplog.set_level(logging.INFO)
+    # Simulate a standalone tool, without relying on Celery's logging setup.
+    caplog.set_level(logging.INFO, logger="httpx")
     with httpx.Client(
         transport=httpx.MockTransport(
             lambda req: httpx.Response(200, json={"result": {"code": 0}})

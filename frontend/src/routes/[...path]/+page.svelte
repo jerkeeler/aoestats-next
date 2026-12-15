@@ -4,6 +4,7 @@
   import Backups from '../../lib/Backups.svelte';
   import Crest from '../../lib/Crest.svelte';
   import DiscordIcon from '../../lib/DiscordIcon.svelte';
+  import GitHubIcon from '../../lib/GitHubIcon.svelte';
   import MapPicker from '../../lib/MapPicker.svelte';
   import MatchTicker from '../../lib/MatchTicker.svelte';
   import HeatMap from '../../lib/HeatMap.svelte';
@@ -455,6 +456,9 @@
     <a href="https://discord.gg/KsnQCD8qYV" target="_blank" rel="noopener noreferrer">
       Join our Discord server! <DiscordIcon />
     </a>
+    <a href="https://github.com/jerkeeler/aoestats-next" target="_blank" rel="noopener noreferrer">
+      View on GitHub <GitHubIcon />
+    </a>
   </div>
   <div class="credits">
     Age of Empires II: Definitive Edition © Microsoft Corporation. aoestats uses assets under the
@@ -580,6 +584,12 @@
   .health time {
     color: var(--ink-2);
     font-family: 'IBM Plex Mono', monospace;
+  }
+  .feedback {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 12px;
   }
   .feedback a {
     display: inline-flex;

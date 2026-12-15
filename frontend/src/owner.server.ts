@@ -2,6 +2,8 @@ import { error, isHttpError, redirect } from '@sveltejs/kit';
 import type { Handle } from '@sveltejs/kit/hooks';
 import { checkOrigin, origin, requireOwner } from './lib/server/admin';
 
+export { handleError } from './lib/server/errors';
+
 // Caddy replaces this header with its TCP peer. Cloudflare visitors can share
 // a peer. Bound both the per-minute request count and memory used by the map.
 const attempts = new Map<string, number>();

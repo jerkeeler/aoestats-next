@@ -14,7 +14,8 @@ weekly = cli.parse_args().weekly
 label = "io.aoestats.next.weekly" if weekly else "io.aoestats.next.collect"
 target = Path.home() / "Library/LaunchAgents" / f"{label}.plist"
 log = Path.home() / "Library/Logs" / f"{label}.log"
-env = {"DATABASE_URL": "postgresql://postgres:local_dev@127.0.0.1:55438/aoe"}
+# libpq reads the user's private ~/.pgpass. Keep passwords out of launchd.
+env = {"DATABASE_URL": "postgresql://postgres@127.0.0.1:55438/aoe"}
 for name in ["LADDERS", "PAGES_PER_LADDER"]:
     if os.getenv(name):
         env[name] = os.environ[name]

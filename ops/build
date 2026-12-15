@@ -18,7 +18,7 @@ done
 docker run --rm --network none --entrypoint sh "$AOE_IMAGE_BASE-web:$AOE_RELEASE" -ec '
     test "$(id -u)" != 0
     test -z "$(find build -name "*.map*")"
-    if grep -rE "/(admin|login)(/|[^a-zA-Z])|aoe_session|ADMIN_STEAM_ID" build/client; then
+    if grep -rqE "/(admin|login)(/|[^a-zA-Z])|aoe_session|ADMIN_STEAM_ID" build/client; then
         echo "Private route or owner marker in public bundle" >&2
         exit 1
     fi

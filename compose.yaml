@@ -3,7 +3,7 @@ services:
     image: postgres:17
     environment:
       POSTGRES_DB: aoe
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local_dev}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a private POSTGRES_PASSWORD}
     ports: ["127.0.0.1:${PG_PORT:-55438}:5432"]
     volumes: ["aoe:/var/lib/postgresql/data"]
   collector:
@@ -12,7 +12,7 @@ services:
     restart: unless-stopped
     depends_on: [postgres]
     environment:
-      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-local_dev}@postgres/aoe
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?Set a private POSTGRES_PASSWORD}@postgres/aoe
       REDIS_URL: redis://redis:6379/0
       POLL_SECONDS: ${POLL_SECONDS:-900}
       PAGES_PER_LADDER: ${PAGES_PER_LADDER:-1}
