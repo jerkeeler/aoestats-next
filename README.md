@@ -1,6 +1,6 @@
-# AoE Stats Next
+# aoestats Next
 
-AoE Stats Next is a statistics website for **Age of Empires II: Definitive Edition**. It turns ranked match results into civilization rankings, head-to-head records and charts of how pick rates and win rates change with each patch.
+aoestats Next is a statistics website for **Age of Empires II: Definitive Edition**. It turns ranked match results into civilization rankings, head-to-head records and charts of how pick rates and win rates change with each patch.
 
 For example, to see how the Britons fare against the Franks on Arabia, choose the map and read the matchup table. Narrow the results by game mode, patch or Elo, then copy the URL to share the same filters.
 
@@ -205,4 +205,4 @@ age2_stack logs --tail 30 maintenance
 
 ## License and credits
 
-The [ISC license](LICENSE.txt) covers the software. Third-party artwork and data retain their respective rights. Age of Empires II: Definitive Edition and the game artwork are © Microsoft Corporation. AoE Stats uses game assets under the [Microsoft Game Content Usage Rules](https://www.xbox.com/en-us/developers/rules). Microsoft does not endorse this project. Some map icons were converted from images supplied by [AoE II Companion](https://aoe2companion.com/). Ranked match data comes from Relic. Patch notes link to the official Age of Empires site.
+The [ISC license](LICENSE.txt) covers the software. Third-party artwork and data retain their respective rights. Age of Empires II: Definitive Edition and the game artwork are © Microsoft Corporation. aoestats uses game assets under the [Microsoft Game Content Usage Rules](https://www.xbox.com/en-us/developers/rules). Microsoft does not endorse this project. Some map icons were converted from images supplied by [AoE II Companion](https://aoe2companion.com/). Ranked match data comes from Relic. Patch notes link to the official Age of Empires site.

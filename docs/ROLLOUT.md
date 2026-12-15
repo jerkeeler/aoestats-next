@@ -1,6 +1,6 @@
 # Single-server rollout for operators
 
-**15 December 2026 · Production plan.** The two sites share Caddy and one Relic token service. They have separate release processes, databases and queues. Deploy AoE Stats Next and move public traffic in the same window. The new database collects forward. Historical migration is a separate project.
+**15 December 2026 · Production plan.** The two sites share Caddy and one Relic token service. They have separate release processes, databases and queues. Deploy aoestats Next and move public traffic in the same window. The new database collects forward. Historical migration is a separate project.
 
 ![Production design](architecture.png)
 
@@ -8,8 +8,8 @@
 
 | Component | Build and release | What stays running |
 | --- | --- | --- |
-| AoE Stats Next | [GitHub Actions](../.github/workflows/images.yml) builds and tests three Linux amd64 images on branch pushes. Successful main pushes publish all three to GHCR with the commit SHA. An approved operator or agent pulls and starts that revision. | AoMStats, token service and Caddy |
-| AoMStats | Its existing `./deploy.sh` and server update script handle tests, versioning, builds, registry and deployment. Its frontend joins the Caddy network and relevant processes read the Athens volume. | AoE Stats Next, token service and Caddy |
+| aoestats Next | [GitHub Actions](../.github/workflows/images.yml) builds and tests three Linux amd64 images on branch pushes. Successful main pushes publish all three to GHCR with the commit SHA. An approved operator or agent pulls and starts that revision. | AoMStats, token service and Caddy |
+| AoMStats | Its existing `./deploy.sh` and server update script handle tests, versioning, builds, registry and deployment. Its frontend joins the Caddy network and relevant processes read the Athens volume. | aoestats Next, token service and Caddy |
 | Relic token server | Build and deploy once from its private repository. One worker uses a single Steam account and two game-specific tickets. | Both applications stay up. Session-dependent polling can pause during a credential outage. |
 | Private codec | Pin an approved checkout and mount the required packages read-only into AoE collectors. Restart affected collectors after a change. | Public site, AoMStats and token service |
 | Caddy | Independently managed Compose project. Validate and reload for route changes. | Both application stacks |
@@ -35,7 +35,7 @@ There is no push-triggered server deployment. The AoE workflow needs no Steam cr
 1. **Shared Caddy.** Verify the existing AoM frontend through its proxy network alias before releasing the old proxy's ports. Keep the AoE route inactive. Validate TLS, public paths and private-path denials. Roll back by stopping the new proxy and restarting the retained proxy with its previous configuration.
 2. **Shared token server.** Stop all former writers before authenticating. Start the single producer and check both files for fresh publication and rotation. Each consumer mounts only its game's volume read-only. Never attach both games to the same named volume. If either ticket fails, investigate the account's access before proceeding. Stop the shared producer before restoring a previous writer.
 3. **AoMStats.** Use the established deployment script for the release with the Caddy alias and Athens token reader. Verify incoming lobbies after renewal, queue activity, ordinary login, downloads and replays. Use the application's existing rollback procedure with a compatible version. Avoid reintroducing a bundled proxy or second Steam login.
-4. **AoE Stats Next.** Prepare DNS, CDN, TLS and the previous traffic target for rollback before starting. Launch the tested release and queue the initial ladder sweep. As soon as patch assignment and readiness checks pass, activate the AoE route on the running Caddy proxy and move public traffic. Verify both sites immediately. There is no separate private collection period. When enabled, deploy the separate owner build per [patch operations](../PATCHES.md) and verify the Steam redirect and unauthenticated denials.
+4. **aoestats Next.** Prepare DNS, CDN, TLS and the previous traffic target for rollback before starting. Launch the tested release and queue the initial ladder sweep. As soon as patch assignment and readiness checks pass, activate the AoE route on the running Caddy proxy and move public traffic. Verify both sites immediately. There is no separate private collection period. When enabled, deploy the separate owner build per [patch operations](../PATCHES.md) and verify the Steam redirect and unauthenticated denials.
 
 ## Observe and recover
 

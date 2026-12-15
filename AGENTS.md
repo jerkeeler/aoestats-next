@@ -1,4 +1,4 @@
-# Working on AoE Stats Next
+# Working on aoestats Next
 
 Start with [architecture and decisions](docs/ARCHITECTURE.md) for the path from a Relic match to a ranked page. [README](README.md) covers setup and commands. Use the guide for the task at hand.
 

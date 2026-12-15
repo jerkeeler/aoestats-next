@@ -1,4 +1,4 @@
-# AoE Stats Next architecture and decisions
+# aoestats Next architecture and decisions
 
 PostgreSQL owns the match history, processing state and published statistics. Python workers write them. SvelteKit reads them through a restricted login. A web restart can therefore leave collection running, and the site can serve the last committed statistics during an upstream outage.
 

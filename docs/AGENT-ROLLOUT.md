@@ -4,7 +4,7 @@ Use the [operator guide](ROLLOUT.md) for configuration and recovery requirements
 
 ## AoE build gate
 
-Pushing a branch starts the [image workflow](../.github/workflows/images.yml). It checks the Compose topology, builds the data, web and private admin images, verifies the public browser bundle and runs the offline Compose suite against those exact images. Manual runs and feature branches only test. Only successful main pushes publish. No app checkout other than AoE Stats Next is used in CI.
+Pushing a branch starts the [image workflow](../.github/workflows/images.yml). It checks the Compose topology, builds the data, web and private admin images, verifies the public browser bundle and runs the offline Compose suite against those exact images. Manual runs and feature branches only test. Only successful main pushes publish. No app checkout other than aoestats Next is used in CI.
 
 Record the full approved main commit SHA as RELEASE. Check the run and its published digests before deployment. For example, from the corresponding AoE checkout run the following checks.
 
@@ -89,7 +89,7 @@ Return to the existing AoM release process. Verify the selected version includes
 
 Check the existing AoM deployment's health, current lobby observations after token rotation, queue progress, downloads and regular sign-in. On failure use the AoM release's own rollback path and confirm it cannot start a duplicate proxy or token writer.
 
-## 4. AoE Stats Next installation and updates
+## 4. aoestats Next installation and updates
 
 Start here for later AoE releases after the build gate. Existing Caddy, AoM and the token server stay running. From the AoE checkout, verify the exact approved SHA, sibling provider revision, backup and host settings. No historical import is part of this operation.
 
