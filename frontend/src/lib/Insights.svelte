@@ -34,7 +34,7 @@
   let width = $state(0);
   let height = $state(0);
   let bucket = $state(-1);
-  let minGames = $state(20);
+  const minGames = 50;
   let choice = $state('');
   let hover = $state('');
   let playing = $state(false);
@@ -110,19 +110,6 @@
   <div class="bar">
     <h2 id="meta-title">Civilization meta</h2>
     <div class="tools">
-      <label class="minimum">
-        Min games per civ
-        <select
-          bind:value={minGames}
-          onchange={() => {
-            choice = '';
-            jump(step);
-          }}
-        >
-          <option value={0}>Any</option>
-          {#each [5, 10, 20, 50, 100, 250, 500, 1000] as n}<option value={n}>{n}</option>{/each}
-        </select>
-      </label>
       <label class="check"><input type="checkbox" bind:checked={spread} /> Spread crests</label>
       {#if hasMotion}
         <label class="check"><input type="checkbox" bind:checked={withTrails} /> Trails</label>
@@ -225,7 +212,7 @@
         <div class="x-label">Pick rate →</div>
       {:else if current.hidden}
         <div class="empty" role="status">
-          No civilization reached {minGames} games. Lower the minimum to see more results.
+          No civilization reached {minGames} games. Try a wider Elo range or more maps.
         </div>
       {:else}
         <div class="empty">No picks in this patch and Elo band.</div>
@@ -286,7 +273,7 @@
             <div>Pick rate<b>{active.share.toFixed(2)}%</b></div>
           </div>
         {:else}
-          <p>{minGames ? 'Fewer than ' + minGames + ' games in this patch.' : 'No picks for this selection.'}</p>
+          <p>Fewer than {minGames} games for this selection.</p>
         {/if}
         {#if frames.length}
           <div class="history">
@@ -321,10 +308,7 @@
   </div>
   {#if current.points.length}
     <div class="note">
-      {#if current.hidden}
-        {current.hidden} {current.hidden === 1 ? 'civilization has' : 'civilizations have'} fewer than
-        {minGames} games and {current.hidden === 1 ? 'is' : 'are'} hidden. Pick rates still include all picks.
-      {/if}
+      Only civilizations with at least {minGames} games are shown. Pick rates include all picks.
       Dashed lines show the visible civilizations’ average pick rate ({current.meanShare.toFixed(2)}%) and
       average win rate with a 50% floor ({current.meanWin.toFixed(2)}%).{' '}{#if spread}
         Dots show exact values where crests overlap.{/if}
@@ -340,12 +324,6 @@
   .bar {
     border-bottom: 1px solid var(--line);
     flex-wrap: wrap;
-  }
-  .minimum {
-    display: flex;
-    align-items: center;
-    flex: none;
-    gap: 8px;
   }
   .tools,
   .timeline,
@@ -678,9 +656,6 @@
     }
   }
   @media (max-width: 540px) {
-    .minimum {
-      width: 100%;
-    }
     .timeline button:not(.play) {
       flex: 1 1 45%;
       padding: 6px;

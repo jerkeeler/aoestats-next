@@ -65,7 +65,7 @@ The public page loader and [stats API](../frontend/src/routes/api/stats/+server.
 
 **Chart comparisons respect the current filters.** Insights and the civilization win rate, rank and pick rate charts compare up to five published patches ending at the selected release. “All patches” uses the latest five for comparisons and the full selection for combined statistics. Patch selectors display the calendar description alongside the number and keep the number as the URL value.
 
-- Insights hides civilizations with fewer than 20 distinct games by default. The cutoff applies separately to each frame after combining the selected Elo bands. Hidden points do not affect the axes, quadrant averages or trails. All eligible picks still count toward pick rate.
+- Insights hides civilizations with fewer than 50 distinct games. The cutoff applies separately to each frame after combining the selected Elo bands. Hidden points do not affect the axes, quadrant averages or trails. All eligible picks still count toward pick rate.
 - Both head-to-head axes use overall wins divided by picks for the selected filters and Elo band, highest first. Equal rates use alphabetical order. Each cell still measures the row civilization against that opponent.
 
 **Keep the fast and detailed queries equivalent.** Ranked summaries include games with more than one seat and durations from 300 to 10,800 seconds inclusive. Map share counts games, civilization share counts selections, and opponent comparisons pair seats on opposite teams. A team game contributes multiple pairs.

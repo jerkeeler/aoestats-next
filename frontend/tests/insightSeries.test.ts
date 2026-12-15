@@ -21,15 +21,18 @@ test('rolls up wins and picks before computing the classification', () => {
     'Fan favorites',
   ]);
 });
-test('filter by games after combining bands, preserving shares and dropping extremes from the axes', () => {
-  const rows = [...sample, { name: 'rare', bucket: 0, games: 9, picks: 25, wins: 25 }];
-  const current = frame('1', rows, -1, 20);
-  expect(current.hidden).toBe(2);
-  expect(current.points.map((p) => p.share)).toEqual([32, 16, 24]);
-  expect(current.meanShare).toBe(24);
+test('include 50 games across bands and hide 49 games even with more picks', () => {
+  const rows = [
+    { name: 'a', bucket: 0, games: 30, picks: 30, wins: 12 },
+    { name: 'a', bucket: 1, games: 20, picks: 20, wins: 13 },
+    { name: 'rare', bucket: 0, games: 49, picks: 75, wins: 75 },
+  ];
+  const current = frame('1', rows, -1, 50);
+  expect(current.hidden).toBe(1);
+  expect(current.points).toMatchObject([{ name: 'a', games: 50, share: 40, rate: 50 }]);
+  expect(current.meanShare).toBe(40);
   expect(chartScale([current]).rates.at(-1)).toBeLessThan(100);
-  expect(frame('1', rows, -1, 40).points.map((p) => p.name)).toEqual(['a']);
-  const empty = frame('2', rows, 0, 40);
+  const empty = frame('2', rows, 0, 50);
   expect(empty.points).toEqual([]);
   expect(trails([current, empty, current], 2)).toEqual([]);
 });
