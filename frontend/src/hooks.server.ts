@@ -1,6 +1,8 @@
 import { error } from '@sveltejs/kit';
 import type { Handle } from '@sveltejs/kit/hooks';
 
+export { handleError } from './lib/server/errors';
+
 // Reject unknown HTML and SvelteKit data routes before a database read.
 const pages = new Set([
   '', 'overview', 'civs', 'maps', 'insights', 'faq', 'backups', 'api-info', 'changelog', 'tournaments',

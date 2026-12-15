@@ -1,5 +1,6 @@
 import os
 
+from aoestats.integrations import private_request
 from aoestats.integrations.relic.provider import require_provider
 from aoestats.matches.catalog import is_ranked
 
@@ -20,10 +21,12 @@ def snapshot(client, page_size=200, max_pages=100, patch_checksums=(None, None))
     ]
     live = {}
     seen = set()
+    provider = require_provider()
     for page in range(max_pages):
-        data = require_provider().lobby_page(
-            client, page * page_size, page_size, binary, data_sum
-        )
+        with private_request("Lobby request failed"):
+            data = provider.lobby_page(
+                client, page * page_size, page_size, binary, data_sum
+            )
         if (
             not isinstance(data, list)
             or len(data) < 3

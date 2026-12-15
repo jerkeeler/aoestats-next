@@ -2,13 +2,21 @@ import { REDIS_URL } from '$app/env/private';
 import { createHash } from 'node:crypto';
 import { createClient } from 'redis';
 
-const client = REDIS_URL
-  ? createClient({
-      url: REDIS_URL,
+function cacheClient(url: string | undefined) {
+  if (!url) return null;
+  try {
+    return createClient({
+      url,
       disableOfflineQueue: true,
       socket: { connectTimeout: 350, reconnectStrategy: false },
-    })
-  : null;
+    });
+  } catch {
+    // Node's URL parser includes the entire input on the thrown error.
+    throw new Error('Invalid REDIS_URL');
+  }
+}
+
+const client = cacheClient(REDIS_URL);
 client?.on('error', () => {});
 let retryAt = 0;
 

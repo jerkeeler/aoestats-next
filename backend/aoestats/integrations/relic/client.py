@@ -5,8 +5,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from threading import Lock
 
-import httpx
-
+from aoestats.integrations import private_request
 from aoestats.integrations.relic.provider import require_provider
 
 BATCH = 10
@@ -20,14 +19,11 @@ PROFILE_HISTORY = "leaderboard/getRecentMatchHistoryByProfileId"
 
 def request(client, path, **params):
     provider = require_provider()
-    try:
+    with private_request("Relic request failed"):
         response = provider.community(client, path, dict(title=TITLE, **params))
         response.raise_for_status()
         data = response.json()
         code = data["result"]["code"]
-    except (httpx.HTTPError, RuntimeError, ValueError, OSError, KeyError, TypeError):
-        # Provider and HTTP errors can contain URLs, headers and response bodies.
-        raise RuntimeError("Relic request failed") from None
     if code != 0:
         raise RuntimeError("Relic rejected request")
     return data

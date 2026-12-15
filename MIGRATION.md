@@ -21,10 +21,10 @@ The source is jerkeeler/aoestats-redux main at 4888ad7, dated July 14, 2025. The
 
 Use a trusted offline snapshot. Keep the original backup and media intact. The archive is a data copy, without original constraints, sequences, indexes, functions or roles. It contains sensitive data. Keep it private. Estimate storage for the restore, archive, projections, indexes and WAL. A failure rolls back the destination transaction. A large import may need a maintenance window.
 
-1. Restore a PostgreSQL custom dump to an isolated source database. Reuse an isolated restore if it already contains this exact dump. Use a clean destination for each rehearsal. Local example commands follow.
+1. Restore a PostgreSQL custom dump to an isolated source database. Reuse an isolated restore if it already contains this exact dump. Use a clean destination for each rehearsal. Configure [local PostgreSQL credentials](README.md#local-postgresql-credentials) first. These commands use the password file to keep credentials out of command arguments.
 
 ```sh
-export PGROOT=postgresql://postgres:local_dev@127.0.0.1:55438
+export PGROOT=postgresql://postgres@127.0.0.1:55438
 psql "$PGROOT/postgres" -c 'create database redux_source'
 psql "$PGROOT/postgres" -c 'create database aoe_history'
 export REDUX_URL="$PGROOT/redux_source"

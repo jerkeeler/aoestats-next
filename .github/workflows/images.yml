@@ -3,31 +3,69 @@ name: AoE Stats Next images
 on:
   push:
     branches: ['**']
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
+env:
+  AOE_IMAGE_BASE: ghcr.io/jerkeeler/aoestats-next
+  AOE_RELEASE: sha-${{ github.sha }}
+
 jobs:
+  secrets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check tracked files and scan this revision's history
+        run: |
+          set -euo pipefail
+          if [[ -n "$(git ls-files -ci --exclude-per-directory=.gitignore)" ]]; then
+            echo "Tracked files match .gitignore. Review git ls-files -ci --exclude-per-directory=.gitignore locally."
+            exit 1
+          fi
+          export GOBIN="$RUNNER_TEMP/bin"
+          go install github.com/zricethezav/gitleaks/v8@v8.30.1
+          "$GOBIN/gitleaks" git --redact --ignore-gitleaks-allow --log-opts="--full-history -m HEAD"
+          git log --format=%B HEAD | "$GOBIN/gitleaks" stdin --redact --ignore-gitleaks-allow
+
   images:
+    if: github.event_name != 'push' || github.ref != 'refs/heads/main' || github.repository != 'jerkeeler/aoestats-next'
+    needs: secrets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - &checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - &build
+        name: Build data, public web and private owner images
+        run: ops/build
+      - &test
+        name: Exercise the built images with synthetic data
+        run: sh tests/live/run.sh --prebuilt
+
+  # Only the upstream main push gets a package writer. Test the exact images
+  # in this job so a release never consumes build artifacts from a PR.
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'jerkeeler/aoestats-next'
+    needs: secrets
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
       contents: read
       packages: write
-    env:
-      AOE_IMAGE_BASE: ghcr.io/jerkeeler/aoestats-next
-      AOE_RELEASE: sha-${{ github.sha }}
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-      - name: Build data, public web and private owner images
-        run: ops/build
-      - name: Exercise the built images with synthetic data
-        run: sh tests/live/run.sh --prebuilt
+      - *checkout
+      - *build
+      - *test
       - name: Publish tested images on main
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

@@ -27,6 +27,9 @@ def match_settings(match: dict) -> tuple[float, str | None]:
         return source.settings(match)
     except (ValueError, KeyError, IndexError, TypeError, OverflowError):
         raise ValueError("Invalid match settings") from None
+    except Exception:  # noqa: BLE001 - includes provider-specific exceptions
+        # Fail the job on provider faults without retaining private diagnostics.
+        raise RuntimeError("Match settings provider failed") from None
 
 
 if __name__ == "__main__":
