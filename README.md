@@ -1,6 +1,6 @@
-# aoestats Next
+# aoestats-next ([aoestats](https://aoestats.io))
 
-aoestats Next is a statistics website for **Age of Empires II: Definitive Edition**. It turns ranked match results into civilization rankings, head-to-head records and charts of how pick rates and win rates change with each patch.
+aoestats-next is a statistics website (https://aoestats.io) for **Age of Empires II: Definitive Edition**. It turns ranked match results into civilization rankings, head-to-head records and charts of how pick rates and win rates change with each patch.
 
 For example, to see how the Britons fare against the Franks on Arabia, choose the map and read the matchup table. Narrow the results by game mode, patch or Elo, then copy the URL to share the same filters.
 
