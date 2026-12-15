@@ -5,6 +5,7 @@
   import Crest from '../../lib/Crest.svelte';
   import DiscordIcon from '../../lib/DiscordIcon.svelte';
   import MapPicker from '../../lib/MapPicker.svelte';
+  import MatchTicker from '../../lib/MatchTicker.svelte';
   import HeatMap from '../../lib/HeatMap.svelte';
   import Elo from '../../lib/Elo.svelte';
   import Duration from '../../lib/Duration.svelte';
@@ -118,7 +119,7 @@
   </aside>
 {/if}
 <main class="wrap">
-  <div class="intro">
+  <div class="intro" class:home>
     {#if data.detail}<Crest name={data.detail} kind={data.page} size={76} />{/if}
     <div>
       <div class="eyebrow">
@@ -131,10 +132,17 @@
       </div>
       <h1>{title}</h1>
     </div>
-    {#if data.ranked || data.event}<div class="total">
-        <strong>{data.matches.toLocaleString('en-US')}</strong>
-        {data.matches === 1 ? 'match' : 'matches'}
-      </div>{/if}
+    {#if data.ranked || data.event}
+      <div class="counts">
+        <div class="total">
+          <strong>{data.matches.toLocaleString('en-US')}</strong>
+          {home ? 'filtered ' : ''}{data.matches === 1 ? 'match' : 'matches'}
+        </div>
+        {#if home}
+          <MatchTicker initial={data.site.total} />
+        {/if}
+      </div>
+    {/if}
   </div>
   {#if data.page === 'tournaments'}
     <div class="grid">
@@ -402,7 +410,7 @@
     </select>
   </div>
   <div class="health">
-    <span><strong>{data.site.total.toLocaleString('en-US')}</strong> matches in database</span>
+    {#if !home}<span><strong>{data.site.total.toLocaleString('en-US')}</strong> matches in database</span>{/if}
     {#if data.site.updated}<span>
         Stats updated <time datetime={data.site.updated}>
           {longDate(data.site.updated)} · {data.site.updated.slice(11, 16)} UTC
@@ -425,6 +433,31 @@
 </footer>
 
 <style>
+  .counts {
+    display: flex;
+    align-items: center;
+    white-space: nowrap;
+  }
+  .home .total {
+    padding-right: clamp(16px, 2vw, 28px);
+    margin-right: clamp(16px, 2vw, 28px);
+    border-right: 1px solid var(--line);
+  }
+  @media (max-width: 650px) {
+    .intro.home {
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+    .home .counts {
+      width: 100%;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+    }
+    .home .total {
+      margin: 0;
+      text-align: left;
+    }
+  }
   .launch-banner {
     padding-block: 8px;
     background: color-mix(in oklab, var(--accent) 12%, var(--surface));

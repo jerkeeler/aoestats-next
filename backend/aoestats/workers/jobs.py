@@ -19,6 +19,7 @@ from aoestats.integrations.news import fetch_releases
 from aoestats.integrations.relic.client import BATCH, COMMUNITY_URL, lookup
 from aoestats.matches.ingest import ingest
 from aoestats.workers import collector
+from aoestats.workers.match_count import publish_match_count
 
 if os.environ.get("REQUIRE_MATCH_PROVIDER") == "1":
     from aoestats.integrations.relic.provider import require_provider
@@ -188,8 +189,12 @@ def download(lease_id, ids):
         matches = {}
         problem = "lookup " + type(exc).__name__
         LOG.warning("Match detail lookup delayed (%s)", type(exc).__name__)
-    with database().begin() as c:
-        return finish(c, lease_id, ids, matches, problem)
+    db = database()
+    with db.begin() as c:
+        processed = finish(c, lease_id, ids, matches, problem)
+    if processed:
+        publish_match_count(db)
+    return processed
 
 
 @app.task(name="jobs.recover")

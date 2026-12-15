@@ -154,3 +154,34 @@ def test_broker_offline(conn, monkeypatch):
     assert conn.exec_driver_sql(
         "select state='pending' and lease is null and due>now() from live_match"
     ).scalar()
+
+
+def test_download_publishes_only_after_commit(conn, monkeypatch):
+    from contextlib import contextmanager
+    from unittest.mock import Mock
+
+    lobbies.persist(conn, {1: (6, [])})
+    lobbies.persist(conn, {})
+    lease, ids = jobs.claim(conn)
+    db = Mock()
+
+    @contextmanager
+    def begin():
+        with conn.begin_nested():
+            yield conn
+            if fail:
+                raise RuntimeError("rollback")
+
+    db.begin = begin
+    publish = Mock()
+    monkeypatch.setattr(jobs, "database", lambda: db)
+    monkeypatch.setattr(jobs, "lookup", lambda client, ids: {1: match(1)})
+    monkeypatch.setattr(jobs, "publish_match_count", publish)
+    fail = True
+    with pytest.raises(RuntimeError, match="rollback"):
+        jobs.download(lease, ids)
+    publish.assert_not_called()
+    fail = False
+    assert jobs.download(lease, ids) == 1
+    assert jobs.download(lease, ids) == 0
+    publish.assert_called_once_with(db)

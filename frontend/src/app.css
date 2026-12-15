@@ -145,8 +145,7 @@ header .wrap {
 .eyebrow,
 a,
 [aria-current],
-nav a:hover,
-.total strong {
+nav a:hover {
   color: var(--accent);
 }
 a {
@@ -195,7 +194,7 @@ h2 {
 .eyebrow,
 small,
 th,
-.total,
+.counts,
 .rate,
 td:not(:first-child) {
   font-family: 'IBM Plex Mono', monospace;
@@ -208,13 +207,13 @@ small {
   text-transform: uppercase;
   letter-spacing: 1px;
 }
-.total {
+.counts {
   color: var(--ink-2);
   text-align: right;
   margin-left: auto;
   font-size: 13px;
 }
-.total strong {
+.counts strong {
   font-size: 24px;
   display: block;
   color: var(--ink);
@@ -454,7 +453,7 @@ footer {
     font-size: 14px;
     gap: 6px;
   }
-  .total strong {
+  .counts strong {
     font-size: 18px;
   }
   .match {
@@ -667,10 +666,10 @@ header nav a {
   .bar h2 {
     font-size: 17px;
   }
-  .total {
+  .counts {
     font-size: 11px;
   }
-  .total strong {
+  .counts strong {
     font-size: 17px;
   }
   .ranking th,

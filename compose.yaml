@@ -13,6 +13,7 @@ services:
     depends_on: [postgres]
     environment:
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-local_dev}@postgres/aoe
+      REDIS_URL: redis://redis:6379/0
       POLL_SECONDS: ${POLL_SECONDS:-900}
       PAGES_PER_LADDER: ${PAGES_PER_LADDER:-1}
       LADDERS: ${LADDERS:-3,4,13,14,1,2,15,16}

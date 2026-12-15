@@ -16,6 +16,7 @@ from aoestats.db.summary import refresh
 from aoestats.integrations.relic import client as relic
 from aoestats.matches.catalog import is_ranked
 from aoestats.matches.ingest import ingest
+from aoestats.workers.match_count import publish_match_count
 
 LADDERS = [int(n) for n in os.getenv("LADDERS", "3,4,13,14,1,2,15,16").split(",")]
 
@@ -33,6 +34,8 @@ def setup(c):
 
 
 def cycle(db, client, pages):
+    # Reconcile even if the sweep finds nothing or the provider is down.
+    publish_match_count(db)
     counts = Counter()
     for ladder in LADDERS:
         with db.connect() as c:
@@ -112,7 +115,9 @@ def cycle(db, client, pages):
                         ),
                         {"l": ladder, "s": next_start},
                     )
-                refresh(c)
+                changed_stats = refresh(c)
+            if changed_stats:
+                publish_match_count(db)
             print(
                 datetime.now(UTC).isoformat(),
                 ladder,

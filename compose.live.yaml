@@ -63,17 +63,21 @@ services:
   collector:
     <<: *process
     command: ["/app/.venv/bin/python","-m","aoestats.workers.collector"]
-    networks: [ingest, default]
+    networks: [ingest, cache, default]
   priority:
     <<: *process
+    networks: [ingest, queue, cache, default]
     environment:
       <<: *data
+      REDIS_URL: redis://redis:6379/0
       REQUIRE_MATCH_PROVIDER: "1"
     command: ["/app/.venv/bin/python","-m","celery","-A","aoestats.workers.jobs:app","worker","-Q","high_priority","-c","${MATCH_WORKERS:-2}","-l","INFO"]
   maintenance:
     <<: *process
+    networks: [ingest, queue, cache, default]
     environment:
       <<: *data
+      REDIS_URL: redis://redis:6379/0
       DUMP_DIR: /exports
       DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:-}
       REQUIRE_MATCH_PROVIDER: "1"

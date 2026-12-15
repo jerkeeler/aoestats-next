@@ -35,6 +35,10 @@ for _ in $(seq 1 45); do
         select count(*)=1 and bool_and(id=777001 and attempts=2 and state='done')
         and (select count(*) from game)=1
         and (select count(*) from poll_page)=8 from live_match")" = t ]; then
+        if [ "$(stack exec -T redis redis-cli --raw get aoe:match-count:aoe)" != 1 ]; then
+            sleep 1
+            continue
+        fi
         stack exec -T web node -e '
           fetch("http://127.0.0.1:3000/api/stats").then(async response => {
             const data = await response.json()
@@ -71,6 +75,8 @@ for _ in $(seq 1 45); do
         stack exec -T web node --input-type=module -e '
           import { createHash } from "node:crypto"
           const base = "http://127.0.0.1:3000"
+          const count = await fetch(base+"/api/match-count")
+          if (!count.ok || (await count.json()).total !== 1) throw Error("Incorrect match total")
           const html = await (await fetch(base+"/backups")).text()
           const urls = [...new Set(html.match(/\/backups\/[0-9-]+\/(?:matches|players)\.parquet/g))]
           if (urls.length !== 2) throw Error("Missing weekly export")

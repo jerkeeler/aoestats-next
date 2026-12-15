@@ -26,6 +26,7 @@ def setup(c):
 
 
 def refresh(c, full=False, *, affected=None):
+    """Return whether this transaction updated the rollup."""
     c.exec_driver_sql("select pg_advisory_xact_lock(491721)")
     # A standalone pre-upgrade collector can enter refresh without calling init.
     if not c.exec_driver_sql(
@@ -58,7 +59,7 @@ def refresh(c, full=False, *, affected=None):
         c.exec_driver_sql("delete from elo_stats" + scope, params)
         c.exec_driver_sql("delete from pending_game")
     elif not c.exec_driver_sql("select exists(select from pending_game)").scalar():
-        return
+        return False
     pending = "" if full else "batch as (delete from pending_game returning id),"
     source = "game" if full else "game join batch using(id)"
     if scope:
@@ -96,6 +97,7 @@ def refresh(c, full=False, *, affected=None):
     if full and not scope:
         c.exec_driver_sql("analyze matchup_stats")
         c.exec_driver_sql("analyze elo_stats")
+    return True
 
 
 if __name__ == "__main__":

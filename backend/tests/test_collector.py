@@ -16,6 +16,15 @@ def test_polling_rechecks_dates_and_skips_custom(conn, monkeypatch):
         connect = begin
 
     collector.setup(conn)
+    published = []
+
+    def record_total(db):
+        with db.connect() as c:
+            published.append(
+                c.exec_driver_sql("select game_count from stats_state").scalar()
+            )
+
+    monkeypatch.setattr(collector, "publish_match_count", record_total)
     monkeypatch.setattr(collector, "LADDERS", [3])
     history_requests = []
     m = ranked_match()
@@ -38,6 +47,8 @@ def test_polling_rechecks_dates_and_skips_custom(conn, monkeypatch):
         result = collector.cycle(TestDB(), None, 1)
         assert result["added"] == int(i == 0)
     assert history_requests == ["[7002]", "[7002]"]
+    # Every sweep reconciles, plus one publish after the new game's rollup.
+    assert published == [0, 1, 1, 1]
     assert conn.exec_driver_sql("select count(*) from inbox").scalar() == 1
     assert (
         conn.exec_driver_sql(

@@ -103,6 +103,8 @@ The original [AoE Stats FAQ](https://aoestats.io/faq/) points to [LibreMatch's W
 
 Set both DATABASE_URL and REDIS_URL for local web builds and development. Leave REDIS_URL empty to disable caching or use redis://127.0.0.1:56382. The unlisted `/api/stats` endpoint accepts `mode`, `patch`, `map`, `mirrors`, `min`, `max` and `cuts`. It returns match counts, applied filters and rows by civilization and map. See [performance measurements](PERFORMANCE.md) and [migration and backup procedures](MIGRATION.md).
 
+The Civilizations homepage polls `/api/match-count` every five seconds while visible. The total includes all stored matches and is independent of the filtered results. Give the collector, priority worker and maintenance worker the same `REDIS_URL` as the public web service. After committed batches they publish the absolute PostgreSQL `stats_state.game_count` to `aoe:match-count:<database>`. Every 15-minute sweep republishes it even if no games arrive. The key expires after 15 minutes. On a miss or outage the endpoint reads the same single database row, sharing results for one second.
+
 ## Ranked collection in Docker
 
 Run from this repository root. Set `PROVIDER_COMPOSE` to the path of your external worker overlay. The offline integration test below runs independently.
