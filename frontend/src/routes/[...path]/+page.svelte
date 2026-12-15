@@ -108,6 +108,36 @@
         </svg>
       {/if}
       <Search civs={data.site.civs} maps={data.site.mapOptions} query={data.ranked ? drill : ''} />
+      <a
+        class="coffee"
+        href="https://ko-fi.com/C0C212ZC4M"
+        target="_blank"
+        rel="noopener noreferrer"
+        title="Support aoestats on Ko-fi"
+        aria-label="Buy me a coffee"
+      >
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.5"
+          aria-hidden="true"
+        >
+          <path
+            d="M3.75 7.5h12.5v6.25a5 5 0 0 1-5 5h-2.5a5 5 0 0 1-5-5V7.5Zm12.5 1.75h1.5a2.75 2.75 0 0 1 0 5.5h-1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+          <path
+            d="M10 15.6 7.7 13.3a1.55 1.55 0 0 1 2.3-2.05 1.55 1.55 0 0 1 2.3 2.05L10 15.6Z"
+            fill="currentColor"
+            stroke="none"
+          />
+        </svg>
+        <span>Buy me a coffee</span>
+      </a>
     </div>
   </div>
 </header>
@@ -475,6 +505,33 @@
     align-items: center;
     gap: 12px;
     margin-left: auto;
+  }
+  .coffee {
+    display: flex;
+    align-self: stretch;
+    align-items: center;
+    gap: 6px;
+    padding-inline: 11px;
+    border: 1px solid rgb(var(--c-accent) / 0.4);
+    border-radius: 8px;
+    color: var(--ink);
+    font-size: 14px;
+    white-space: nowrap;
+  }
+  .coffee svg {
+    color: var(--accent);
+  }
+  .coffee:hover {
+    border-color: var(--accent);
+    text-decoration: none;
+  }
+  @media (max-width: 480px) {
+    .nav-tools {
+      gap: 6px;
+    }
+    .coffee span {
+      display: none;
+    }
   }
   .loading {
     width: 16px;
