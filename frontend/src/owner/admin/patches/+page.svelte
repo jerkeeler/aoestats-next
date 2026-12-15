@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { patchLabel } from '../../../lib/navigation';
   let { data, form } = $props();
   const utc = (d?: Date | null) => d?.toISOString().slice(0, 19) ?? '';
   const date = (d?: Date | null) => utc(d).replace('T', ' ') + ' UTC';
@@ -75,7 +76,7 @@
   {#each data.releases as patch (patch.number)}
     <details class="panel release">
       <summary>
-        Edit patch {patch.number}
+        Edit patch {patchLabel(patch.number, patch.description)}
         <span class="meta">
           {patch.published ? 'Published' : 'Unpublished'} · {utc(patch.started_at).slice(0, 10)}
         </span>
@@ -136,7 +137,7 @@
       />
     </label>
     <label class="wide">
-      Description (optional)<input name="description" maxlength="300" value={hint?.description ?? ''} />
+      Description (2–3 words recommended)<input name="description" maxlength="300" value={hint?.description ?? ''} />
     </label>
     {#if !row}
       <label>

@@ -33,7 +33,7 @@
         </b>
         {#if full && !release.published && (release !== top || older)}<small>Notes only</small>{/if}
         <time datetime={release.released}>{longDate(release.released)}</time>
-        {#if release.description && full}<span>{release.description}</span>{/if}
+        {#if release.description}<span>{release.description}</span>{/if}
         {#if release.url}<a href={release.url} target="_blank" rel="noreferrer">Official notes ↗</a>{/if}
       </div>
     {/each}

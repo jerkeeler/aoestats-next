@@ -40,10 +40,12 @@
       {#if calendar.length > 1}
         <label class="check">
           <input type="checkbox" bind:checked={compare} onchange={() => (focus = -1)} />
-          Compare {calendar.length} patches through {patch}
+          Compare {calendar.length} patches through {points.at(-1)?.label}
         </label>
       {/if}
-      <a class="compare" href={full}>View all patches →</a>
+      <a class="compare" href={full}>All patches combined →</a>
+    {:else}
+      <span>Latest {calendar.length} {calendar.length === 1 ? 'patch' : 'patches'}</span>
     {/if}
     {#if cuts.length}
       <select
@@ -58,7 +60,7 @@
   </div>
   {#if latest >= 0}
     <div class="readout">
-      <b>Patch {current.number}</b>
+      <b>Patch {current.label}</b>
       {#if current.released}<time datetime={current.released}>{current.released}</time>{/if}
       {#if current.rate !== null}
         <strong>{current.rate.toFixed(1)}%</strong>
@@ -101,7 +103,8 @@
               onfocus={() => (focus = i)}
               onclick={() => (focus = i)}
               onmousemove={() => (focus = i)}
-              aria-label="Patch {p.number}, {p.rate === null
+              title={p.label}
+              aria-label="Patch {p.label}, {p.rate === null
                 ? 'no picks'
                 : p.rate.toFixed(1) + '% wins, ' + p.picks + (p.picks === 1 ? ' pick' : ' picks')}"
             >
@@ -119,7 +122,7 @@
         · Gaps indicate no picks{/if}
     </p>
   {:else if !series.unassigned}
-    <p>No picks in this Elo band.</p>
+    <p>No picks in this Elo band for the displayed patches.</p>
   {/if}
   {#if series.unassigned}
     <p>

@@ -23,10 +23,13 @@ export function rankedQuery(f: Selection, map = f.map) {
   if (map) q.set('map', map);
   return q.size ? '?' + q : '';
 }
-export function selectionTitle(f: Selection) {
+export function patchLabel(number: string | number, description?: string | null) {
+  return description?.trim() ? number + ' · ' + description.trim() : String(number);
+}
+export function selectionTitle(f: Selection, description?: string) {
   return [
     modeTitle(f.mode),
-    f.patch === 'all' ? 'All patches' : 'Patch ' + f.patch,
+    f.patch === 'all' ? 'All patches' : 'Patch ' + patchLabel(f.patch, description),
     f.map && label(f.map),
     (f.min !== null || f.max !== null) &&
       'Elo ' + [f.min !== null && '> ' + f.min, f.max !== null && '≤ ' + f.max].filter(Boolean).join(' and '),

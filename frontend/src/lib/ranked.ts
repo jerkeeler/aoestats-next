@@ -1,7 +1,6 @@
-import { frame, type InsightRow } from './insightSeries';
+import { frame, type InsightRow, type Sample } from './insightSeries';
 import type { Row } from './server/stats';
 
-type Sample = Pick<Row, 'name' | 'wins' | 'picks' | 'bucket'>;
 export type Movement = { patch: string; previous: string; change: number | null };
 export type DetailStats =
   | { kind: 'maps'; share: number; total: number; games: number }
@@ -18,10 +17,13 @@ export type DetailStats =
 
 // Positions belong to the complete filtered population. Searching a table or
 // sorting another column must never change a civilization's win-rate rank.
+export function byWinRate(rows: Sample[], bucket = -1) {
+  return frame('', rows, bucket).points.sort((a, b) => b.rate - a.rate);
+}
+
 function population(rows: Sample[]) {
-  const { points } = frame('', rows, -1);
-  const total = points.reduce((n, p) => n + p.picks, 0);
-  const sorted = points.sort((a, b) => b.rate - a.rate);
+  const sorted = byWinRate(rows);
+  const total = sorted.reduce((n, p) => n + p.picks, 0);
   return new Map(
     sorted.map(({ name, picks, wins, share }, i) => [name, { picks, wins, total, rank: i + 1, share }]),
   );
@@ -96,6 +98,8 @@ export function civProfile(
   }
   const patches: Row[] = [];
   for (const [release, entries] of groups(all, (r) => r.patch)) {
+    // Older games still contribute to the all-patch totals and Elo distribution.
+    if (release !== 'Unassigned' && !releases.includes(release)) continue;
     patches.push(point(release, -1, entries));
     if (cuts) {
       for (const [band, subset] of groups(entries, (r) => String(r.bucket))) {

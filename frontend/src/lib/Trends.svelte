@@ -1,6 +1,7 @@
 <script lang="ts">
   import Crest from './Crest.svelte';
   import { label } from './filters';
+  import { comparisonWindow } from './insightSeries';
   let {
     rows,
     patches,
@@ -19,7 +20,7 @@
         </select>
       </div>{/if}
   </div>
-  {#each patches.slice(0, 6) as patch}
+  {#each comparisonWindow(patches, 'all') as patch}
     {@const row = rows.find((r) => r.name === selected && r.patch === patch)}
     {#if row}
       <div class="trend">

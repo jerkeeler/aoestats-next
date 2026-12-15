@@ -38,6 +38,7 @@ export async function insightRows(
   const source = summary ? 'elo_stats g' : 'game g join seat s on s.game=g.id';
   const sql = `select coalesce(g.patch::text,'Unassigned') as patch, coalesce(c.slug,'unknown-'||${id}) name,
     ${band} bucket,
+    ${summary ? 'sum(g.games)' : 'count(distinct g.id)'}::int games,
     ${summary ? 'sum(g.picks)::int picks, sum(g.wins)::int wins' : 'count(*)::int picks, count(*) filter(where s.won)::int wins'}
     from ${source} left join catalog c on c.id=${id}
     where ${predicates.join(' and ')}

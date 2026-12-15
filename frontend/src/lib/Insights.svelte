@@ -17,6 +17,7 @@
     totals,
     patches,
     patch,
+    patchLabel,
     cuts,
     query,
   }: {
@@ -24,6 +25,7 @@
     totals: Sample[];
     patches: string[];
     patch: string;
+    patchLabel: (number: string) => string;
     cuts: number[];
     query: string;
   } = $props();
@@ -32,6 +34,7 @@
   let width = $state(0);
   let height = $state(0);
   let bucket = $state(-1);
+  let minGames = $state(20);
   let choice = $state('');
   let hover = $state('');
   let playing = $state(false);
@@ -44,18 +47,20 @@
         id,
         rows.filter((r) => r.patch === id),
         bucket,
+        minGames,
       ),
     ),
   );
-  let aggregate = $derived(frame('all', totals, bucket));
+  let aggregate = $derived(frame('all', totals, bucket, minGames));
+  let displayed = $derived(patch === 'all' ? [...frames, aggregate] : frames);
   let step = $derived(index ?? (patch === 'all' ? -1 : frames.length - 1));
   let current = $derived(step === -1 ? aggregate : frames[step]);
-  let scale = $derived(chartScale(patch === 'all' ? [...frames, aggregate] : frames));
+  let scale = $derived(chartScale(displayed));
   let locations = $derived(placeCrests(current, scale, spread ? width : 0, height));
   let names = $derived(
-    [
-      ...new Set([...totals, ...rows].filter((r) => bucket === -1 || r.bucket === bucket).map((r) => r.name)),
-    ].sort((a, b) => displayName(a).localeCompare(displayName(b))),
+    [...new Set(displayed.flatMap((f) => f.points.map((p) => p.name)))].sort((a, b) =>
+      displayName(a).localeCompare(displayName(b)),
+    ),
   );
   let selected = $derived(
     hover ||
@@ -71,7 +76,7 @@
   let anchors = $derived(focused ? locations.filter((p) => p.row.name === selected) : locations);
   let trailOpacity = $derived(current.points.length > 30 ? 0.16 : 0.45);
   let hasMotion = $derived(frames.filter((f) => f.points.length).length > 1);
-  let frameLabel = $derived(current.id === 'all' ? 'All patches' : 'Patch ' + current.id);
+  let frameLabel = $derived(current.id === 'all' ? 'All patches' : 'Patch ' + patchLabel(current.id));
   let detailLink = $derived.by(() => {
     const params = new URLSearchParams(query);
     params.set('patch', current.id);
@@ -105,6 +110,19 @@
   <div class="bar">
     <h2 id="meta-title">Civilization meta</h2>
     <div class="tools">
+      <label class="minimum">
+        Min games per civ
+        <select
+          bind:value={minGames}
+          onchange={() => {
+            choice = '';
+            jump(step);
+          }}
+        >
+          <option value={0}>Any</option>
+          {#each [5, 10, 20, 50, 100, 250, 500, 1000] as n}<option value={n}>{n}</option>{/each}
+        </select>
+      </label>
       <label class="check"><input type="checkbox" bind:checked={spread} /> Spread crests</label>
       {#if hasMotion}
         <label class="check"><input type="checkbox" bind:checked={withTrails} /> Trails</label>
@@ -205,6 +223,10 @@
           {/each}
         </div>
         <div class="x-label">Pick rate →</div>
+      {:else if current.hidden}
+        <div class="empty" role="status">
+          No civilization reached {minGames} games. Lower the minimum to see more results.
+        </div>
       {:else}
         <div class="empty">No picks in this patch and Elo band.</div>
       {/if}
@@ -226,11 +248,11 @@
           {#each frames as release, i}
             <button
               type="button"
-              aria-label={'Show patch ' + release.id}
+              aria-label={'Show patch ' + patchLabel(release.id)}
               aria-pressed={step === i}
               onclick={() => jump(i)}
             >
-              {release.id}
+              {patchLabel(release.id)}
             </button>
           {/each}
         </div>
@@ -255,14 +277,17 @@
         <a class="detail" href={detailLink}>{displayName(selected)} ↗</a>
         {#if active}
           <div class="category">
-            {quadrant(active, current)} · {active.picks.toLocaleString('en-US')}
-            {active.picks === 1 ? 'pick' : 'picks'}
+            {quadrant(active, current)} · {active.games.toLocaleString('en-US')}
+            {active.games === 1 ? 'game' : 'games'}
+            {#if active.games !== active.picks} · {active.picks.toLocaleString('en-US')} picks{/if}
           </div>
           <div class="values">
             <div>Win rate<b>{active.rate.toFixed(2)}%</b></div>
             <div>Pick rate<b>{active.share.toFixed(2)}%</b></div>
           </div>
-        {:else}<p>No picks for this selection.</p>{/if}
+        {:else}
+          <p>{minGames ? 'Fewer than ' + minGames + ' games in this patch.' : 'No picks for this selection.'}</p>
+        {/if}
         {#if frames.length}
           <div class="history">
             <h3>Win rate by patch</h3>
@@ -273,11 +298,11 @@
                 class:now={step === i}
                 onclick={() => jump(i)}
                 aria-label={'Patch ' +
-                  release.id +
+                  patchLabel(release.id) +
                   ', ' +
-                  (point ? point.rate.toFixed(1) + '% win rate, ' + point.picks + ' picks' : 'no picks')}
+                  (point ? point.rate.toFixed(1) + '% win rate, ' + point.picks + ' picks' : 'no qualifying picks')}
               >
-                <span>{release.id}</span>
+                <span>{patchLabel(release.id)}</span>
                 <div>
                   {#if point}<i class:loss={point.rate < 50} style:width={point.rate + '%'}></i>{/if}
                 </div>
@@ -289,15 +314,19 @@
       {/if}
       <p>
         Select a crest to inspect a civilization.{' '}{#if hasMotion}
-          Play up to six patches to see it move. Fading trails mark earlier results.{:else}
-          Animation needs two published patches with picks.{/if}
+          Play up to five patches to see it move. Fading trails mark earlier results.{:else}
+          Animation needs two patches with qualifying results.{/if}
       </p>
     </aside>
   </div>
   {#if current.points.length}
     <div class="note">
-      The dashed lines mark average pick rate ({current.meanShare.toFixed(2)}%) and average win rate with a
-      50% floor ({current.meanWin.toFixed(2)}%).{' '}{#if spread}
+      {#if current.hidden}
+        {current.hidden} {current.hidden === 1 ? 'civilization has' : 'civilizations have'} fewer than
+        {minGames} games and {current.hidden === 1 ? 'is' : 'are'} hidden. Pick rates still include all picks.
+      {/if}
+      Dashed lines show the visible civilizations’ average pick rate ({current.meanShare.toFixed(2)}%) and
+      average win rate with a 50% floor ({current.meanWin.toFixed(2)}%).{' '}{#if spread}
         Dots show exact values where crests overlap.{/if}
     </div>
   {/if}
@@ -310,6 +339,13 @@
   }
   .bar {
     border-bottom: 1px solid var(--line);
+    flex-wrap: wrap;
+  }
+  .minimum {
+    display: flex;
+    align-items: center;
+    flex: none;
+    gap: 8px;
   }
   .tools,
   .timeline,
@@ -510,7 +546,8 @@
     justify-content: center;
   }
   .timeline button {
-    height: 33px;
+    min-height: 33px;
+    overflow-wrap: anywhere;
     background: transparent;
     border: 1px solid var(--line);
     border-radius: 6px;
@@ -582,14 +619,20 @@
   .history button {
     display: grid;
     align-items: center;
-    grid-template-columns: auto 1fr 48px;
+    grid-template-columns: minmax(0, 1.5fr) 1fr 48px;
     gap: 8px;
     min-height: 32px;
     width: 100%;
     border: 0;
     background: none;
-    padding: 0;
+    padding: 4px 0;
     border-radius: 4px;
+  }
+  .history span:first-child {
+    text-align: left;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+    font-family: 'IBM Plex Sans', sans-serif;
   }
   .history button.now,
   .history button:hover {
@@ -635,6 +678,14 @@
     }
   }
   @media (max-width: 540px) {
+    .minimum {
+      width: 100%;
+    }
+    .timeline button:not(.play) {
+      flex: 1 1 45%;
+      padding: 6px;
+      text-wrap: balance;
+    }
     .plot {
       margin-left: 36px;
       height: 320px;

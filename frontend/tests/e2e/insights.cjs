@@ -58,16 +58,24 @@ const assert = require('node:assert/strict');
       await verify(-1, 999999, null);
       const btn = (label) => panel.getByRole('button', { name: label, exact: true });
       const clock = panel.locator('.axis strong');
-      const patches = await panel.locator('.timeline [aria-label^="Show patch"]').allTextContents();
+      const { rows: calendar } = await db.query(
+        'select number::text, description from patch where published order by released desc, patch.number desc limit 5',
+      );
+      const patches = calendar.reverse().map((p) => p.number);
+      const labels = calendar.map((p) => [p.number, p.description].filter(Boolean).join(' · '));
+      assert.deepEqual(await panel.locator('.timeline [aria-label^="Show patch"]').allTextContents(), labels);
+      for (const [i, id] of patches.entries()) {
+        assert.equal(await page.locator(`[name=patch] option[value="${id}"]`).textContent(), labels[i]);
+      }
       assert(patches.length > 1);
       await btn('Play patches').click();
       await btn('Pause patches').click();
-      assert.equal(await clock.innerText(), 'Patch ' + patches[0]);
+      assert.equal(await clock.innerText(), 'Patch ' + labels[0]);
       await verify(-1, 999999, patches[0]);
-      await btn('Show patch ' + patches.at(-2)).click();
+      await btn('Show patch ' + labels.at(-2)).click();
       const position = await panel.locator('.crest.active').getAttribute('style');
       await btn('Play patches').click();
-      await panel.getByText('Patch ' + patches.at(-1), { exact: true }).waitFor();
+      await panel.getByText('Patch ' + labels.at(-1), { exact: true }).waitFor();
       assert.notEqual(await panel.locator('.crest.active').getAttribute('style'), position);
       await verify(-1, 999999, patches.at(-1));
       assert((await panel.locator('line').count()) > 0);
@@ -85,10 +93,16 @@ const assert = require('node:assert/strict');
         { waitUntil: 'networkidle' },
       );
       await verify(900, 1700, null);
+      const minimum = panel.getByLabel('Min games per civ');
+      assert.equal(await minimum.inputValue(), '20');
+      await minimum.selectOption('1000');
+      await panel.getByText(/No civilization reached/).waitFor();
+      assert.equal(await panel.locator('.crest').count(), 0);
+      await minimum.selectOption('0');
       await panel.getByLabel('Insights Elo').selectOption('0');
       await verify(900, 1200, null);
       await panel.getByLabel('Insights Elo').selectOption('1');
-      await btn('Show patch ' + patches.at(-1)).click();
+      await btn('Show patch ' + labels.at(-1)).click();
       await verify(1200, 1700, patches.at(-1));
       await panel.getByLabel('Compare civilization').selectOption('britons');
       const link = new URL(await panel.locator('.detail').getAttribute('href'), base);
@@ -97,7 +111,7 @@ const assert = require('node:assert/strict');
         assert.equal(link.searchParams.get(key), key === 'patch' ? patches.at(-1) : value);
       }
       await page.goto(base + '/insights?patch=' + patches[0], { waitUntil: 'networkidle' });
-      assert.equal(await btn('Show patch ' + patches.at(-1)).count(), 0);
+      assert.equal(await btn('Show patch ' + labels.at(-1)).count(), 0);
       assert.equal(await page.locator('#rankings').count(), 0);
       assert.deepEqual(errors, []);
       console.log(width, 'Insights patch playback, trails, navigation and filtered rates matched PostgreSQL');

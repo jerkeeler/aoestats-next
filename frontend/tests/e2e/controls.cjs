@@ -57,22 +57,21 @@ const { chromium } = require('playwright'),
         assert.equal(await results.count(), 10);
         await p.getByText('Show percentages', { exact: true }).click();
         await p.getByText('Fit matrix', { exact: true }).click();
-        await p.getByLabel('Matrix size').selectOption({ label: 'Top 10 by picks' });
+        await p.getByLabel('Matrix size').selectOption({ label: 'Top 10 by win rate' });
         assert.equal(await grid.locator('button').count(), 100);
       }
       await p.getByLabel('Matrix size').selectOption({ label: 'All civilizations' });
+      const order = await grid.locator('tbody th a').allTextContents();
       await p.getByLabel('Focus civilization').selectOption('britons');
+      await p.locator('.duel').getByText(/Britons/).first().waitFor();
+      assert.deepEqual(await grid.locator('tbody th a').allTextContents(), order);
       await grid.locator('button').first().focus();
       await p.keyboard.press('ArrowRight');
       assert.equal(await p.locator(':focus').getAttribute('data-pos'), '0-1');
       await p.keyboard.press('ArrowDown');
       assert.equal(await p.locator(':focus').getAttribute('data-pos'), '1-1');
       await grid.locator('button').first().click();
-      await p
-        .locator('.duel')
-        .getByText(/Britons/)
-        .first()
-        .waitFor();
+      assert.equal(await grid.locator('.active').getAttribute('data-pos'), '0-0');
       if (width === 390) await p.locator('.mobile-filter').click();
       await p.locator('[name=mode]').selectOption('team_random_map');
       await p.locator('[name=patch]').selectOption('all');

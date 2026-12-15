@@ -16,7 +16,7 @@ const assert = require('node:assert/strict');
       const check = async (min, max) => {
         const params = new URL(p.url()).searchParams;
         const { rows } = await db.query(
-          `select p.number,count(s.id)::int picks,count(s.id) filter(where s.won)::int wins
+          `select p.number,p.description,count(s.id)::int picks,count(s.id) filter(where s.won)::int wins
  from patch p left join game g on g.patch=p.number and g.mode=$1 and ($2 or not g.mirror)
  and g.elo>$3 and g.elo<=$4 and ($5::text is null or g.map=$5)
  and g.size>1 and g.seconds between 300 and 10800
@@ -37,10 +37,11 @@ const assert = require('node:assert/strict');
           .evaluateAll((buttons) => buttons.map((b) => b.getAttribute('aria-label')));
         assert.deepEqual(
           labels,
-          rows.map(
+          rows.slice(-5).map(
             (r) =>
               'Patch ' +
               r.number +
+              (r.description ? ' · ' + r.description : '') +
               ', ' +
               (r.picks
                 ? ((100 * r.wins) / r.picks).toFixed(1) +
@@ -55,7 +56,7 @@ const assert = require('node:assert/strict');
       await p.goto(url + '/civs/britons', { waitUntil: 'networkidle' });
       await check(0, 999999);
       await chart.locator('button').first().click();
-      assert.match(await chart.locator('.readout').innerText(), /100001/);
+      assert.match(await chart.locator('.readout').innerText(), /100005/);
       if (width === 390) await p.locator('.mobile-filter').click();
       await p.getByRole('combobox', { name: 'Map', exact: true }).fill('arab');
       await p.getByRole('option', { name: 'Arabia', exact: true }).click();
@@ -65,7 +66,7 @@ const assert = require('node:assert/strict');
       assert.equal(await p.locator('[name=cuts]').count(), 0);
       await p.locator('[name=patch]').selectOption('100002');
       await p.locator('.apply').click();
-      await chart.getByText('View all patches', { exact: false }).waitFor();
+      await chart.getByText('All patches combined', { exact: false }).waitFor();
       const compare = chart.getByRole('checkbox', { name: /Compare 2 patches through 100002/ });
       assert(await compare.isChecked());
       assert.equal(await chart.locator('button').count(), 2);

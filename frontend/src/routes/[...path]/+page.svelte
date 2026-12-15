@@ -16,7 +16,7 @@
   import Search from '../../lib/Search.svelte';
   import Presets from '../../lib/Presets.svelte';
   import PatchNews from '../../lib/PatchNews.svelte';
-  import { origin, modeTitle, rankedQuery, selectionTitle, longDate } from '../../lib/navigation';
+  import { origin, modeTitle, patchLabel, rankedQuery, selectionTitle, longDate } from '../../lib/navigation';
   import Table from '../../lib/Table.svelte';
   import { titles, label, displayName } from '../../lib/filters';
   import { navigating, page } from '$app/state';
@@ -28,7 +28,11 @@
   let drill = $derived(
     data.ranked && data.page === 'maps' && data.detail ? rankedQuery(f, data.detail) : query,
   );
-  let context = $derived(data.ranked ? selectionTitle(f) : '');
+  let descriptions = $derived(new Map(data.site.releases.map((r) => [r.number, r.description])));
+  function patchName(number: string) {
+    return patchLabel(number, descriptions.get(number));
+  }
+  let context = $derived(data.ranked ? selectionTitle(f, descriptions.get(f.patch)) : '');
   let theme = $state('system');
   onMount(() => {
     try {
@@ -267,11 +271,11 @@
                 </option>{/each}
             </select>
           </label>
-          <label>
+          <label class="patch-filter">
             Patch<select name="patch">
               <option value="all" selected={f.patch === 'all'}>
                 All patches
-              </option>{#each data.patches as num}<option selected={f.patch === num}>{num}</option>{/each}
+              </option>{#each data.patches as num}<option value={num} selected={f.patch === num}>{patchName(num)}</option>{/each}
             </select>
           </label>
           <label>
@@ -342,7 +346,12 @@
           {/if}
         {/if}
         {#if data.rows.patches}
-          <PatchHistory calendar={data.history} rows={data.rows.patches} cuts={f.cuts} patch={f.patch} />
+          <PatchHistory
+            calendar={data.history.map((p) => ({ ...p, label: patchName(p.number) }))}
+            rows={data.rows.patches}
+            cuts={f.cuts}
+            patch={f.patch}
+          />
         {/if}
         {#if data.rows.duration}<div class:charts={!!data.rows.rating}>
             <Duration
@@ -356,6 +365,7 @@
           rows={data.trends}
           totals={data.rows.civs}
           patches={data.patches}
+          patchLabel={patchName}
           patch={f.patch}
           cuts={f.cuts}
           {query}

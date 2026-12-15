@@ -1,34 +1,37 @@
-export type Sample = { name: string; picks: number; wins: number; bucket: number };
+export type Sample = { name: string; games: number; picks: number; wins: number; bucket: number };
 export type InsightRow = Sample & { patch: string };
 
 // The selected release is the last frame. Don't show future results for an
 // older patch. The server sends published patches in reverse release order.
 export function comparisonWindow(patches: string[], current: string) {
   const start = current === 'all' ? 0 : patches.indexOf(current);
-  return start < 0 ? [] : patches.slice(start, start + 6);
+  return start < 0 ? [] : patches.slice(start, start + 5);
 }
 
-export function frame(id: string, rows: Sample[], bucket: number) {
-  const counts = new Map<string, { name: string; picks: number; wins: number }>();
+export function frame(id: string, rows: Sample[], bucket: number, minGames = 0) {
+  const counts = new Map<string, Omit<Sample, 'bucket'>>();
   let total = 0;
-  for (const { name, picks, wins, bucket: band } of rows) {
+  for (const { name, games, picks, wins, bucket: band } of rows) {
     if (!picks || (bucket !== -1 && band !== bucket)) continue;
-    const count = counts.get(name) ?? { name, picks: 0, wins: 0 };
+    const count = counts.get(name) ?? { name, games: 0, picks: 0, wins: 0 };
+    count.games += games;
     count.picks += picks;
     count.wins += wins;
     counts.set(name, count);
     total += picks;
   }
+  // Hide small samples only after combining bands. Keep every pick in the denominator.
   const points = [...counts.values()]
+    .filter((row) => row.games >= minGames)
     .map((row) => ({
       ...row,
       share: (row.picks / total) * 100,
       rate: (row.wins / row.picks) * 100,
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
-  const meanShare = points.length ? 100 / points.length : 0;
+  const meanShare = points.reduce((sum, row) => sum + row.share, 0) / (points.length || 1);
   const meanWin = Math.max(50, points.reduce((sum, row) => sum + row.rate, 0) / (points.length || 1));
-  return { id, points, meanShare, meanWin };
+  return { id, points, meanShare, meanWin, hidden: counts.size - points.length };
 }
 
 export type Frame = ReturnType<typeof frame>;

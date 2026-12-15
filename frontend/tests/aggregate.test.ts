@@ -48,6 +48,15 @@ test('exact Elo cutoffs, team pairings, repeated picks, unknown civs and mirrors
   expect(query('map=absent').matches).toBe(0);
 });
 
+test('comparison patches count distinct games even with repeated teammates and multiple blocks', () => {
+  const f = filters(new URLSearchParams('patch=3'));
+  const { trends, matches } = aggregate([block, block], catalog, {
+    page: 'insights', detail: '', f, recent: ['3', '2'], eloBands: [],
+  });
+  expect(matches).toBe(0);
+  expect(trends.find((r) => r.name === 'britons')).toMatchObject({ patch: '2', games: 10, picks: 20 });
+});
+
 test('map detail retains the full denominator and civ detail retains all opponents', () => {
   expect(query('', 'maps', 'arena').detailStats).toMatchObject({ games: 2, total: 3 });
   const { rows, detailStats } = query('map=arena', 'civs', 'britons');

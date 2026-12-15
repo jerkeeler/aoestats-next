@@ -2,16 +2,16 @@ import { expect, test } from 'vitest';
 import { placeCrests, frame, quadrant, trails, chartScale, comparisonWindow } from '../src/lib/insightSeries';
 
 const sample = [
-  { name: 'a', picks: 30, wins: 15, bucket: 0 },
-  { name: 'a', picks: 10, wins: 10, bucket: 1 },
-  { name: 'b', picks: 20, wins: 11, bucket: 0 },
-  { name: 'c', picks: 10, wins: 4, bucket: 1 },
-  { name: 'd', picks: 30, wins: 10, bucket: 1 },
+  { name: 'a', games: 30, picks: 30, wins: 15, bucket: 0 },
+  { name: 'a', games: 10, picks: 10, wins: 10, bucket: 1 },
+  { name: 'b', games: 20, picks: 20, wins: 11, bucket: 0 },
+  { name: 'c', games: 10, picks: 10, wins: 4, bucket: 1 },
+  { name: 'd', games: 30, picks: 30, wins: 10, bucket: 1 },
 ];
 
 test('rolls up wins and picks before computing the classification', () => {
   const current = frame('1', sample, -1);
-  expect(current.points[0]).toEqual({ name: 'a', picks: 40, wins: 25, rate: 62.5, share: 40 });
+  expect(current.points[0]).toEqual({ name: 'a', games: 40, picks: 40, wins: 25, rate: 62.5, share: 40 });
   expect(current.meanShare).toBe(25);
   expect(current.meanWin).toBe(50);
   expect(current.points.map((p) => quadrant(p, current))).toEqual([
@@ -21,6 +21,19 @@ test('rolls up wins and picks before computing the classification', () => {
     'Fan favorites',
   ]);
 });
+test('filter by games after combining bands, preserving shares and dropping extremes from the axes', () => {
+  const rows = [...sample, { name: 'rare', bucket: 0, games: 9, picks: 25, wins: 25 }];
+  const current = frame('1', rows, -1, 20);
+  expect(current.hidden).toBe(2);
+  expect(current.points.map((p) => p.share)).toEqual([32, 16, 24]);
+  expect(current.meanShare).toBe(24);
+  expect(chartScale([current]).rates.at(-1)).toBeLessThan(100);
+  expect(frame('1', rows, -1, 40).points.map((p) => p.name)).toEqual(['a']);
+  const empty = frame('2', rows, 0, 40);
+  expect(empty.points).toEqual([]);
+  expect(trails([current, empty, current], 2)).toEqual([]);
+});
+
 test('Elo bands use the matching denominator only and preserve zero-win records', () => {
   const current = frame('1', sample, 0);
   expect(current.points).toHaveLength(2);
@@ -31,7 +44,8 @@ test('Elo bands use the matching denominator only and preserve zero-win records'
 });
 test('animate up to the chosen patch and never connect through missing observations', () => {
   const patches = ['8', '7', '6', '5', '4', '3', '2', '1'];
-  expect(comparisonWindow(patches, 'all')).toEqual(patches.slice(0, 6));
+  expect(comparisonWindow(patches, 'all')).toEqual(patches.slice(0, 5));
+  expect(comparisonWindow(patches, '7')).toEqual(['7', '6', '5', '4', '3']);
   expect(comparisonWindow(patches, '3')).toEqual(['3', '2', '1']);
   expect(comparisonWindow(patches, '9')).toEqual([]);
   const frames = [frame('1', sample, -1), frame('2', [], 0), frame('3', sample, 0), frame('4', sample, -1)];
@@ -63,9 +77,9 @@ test('spreads overlapping crests without changing measurements or quadrant', () 
   const current = frame(
     '1',
     [
-      { name: 'first', picks: 30, wins: 16, bucket: 0 },
-      { name: 'second', picks: 30, wins: 16, bucket: 0 },
-      { name: 'third', picks: 40, wins: 18, bucket: 0 },
+      { name: 'first', games: 30, picks: 30, wins: 16, bucket: 0 },
+      { name: 'second', games: 30, picks: 30, wins: 16, bucket: 0 },
+      { name: 'third', games: 40, picks: 40, wins: 18, bucket: 0 },
     ],
     -1,
   );

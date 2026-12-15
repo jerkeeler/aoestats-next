@@ -1,5 +1,7 @@
 <script lang="ts">
   import { band, displayName } from './filters';
+  import { tick } from 'svelte';
+  import { byWinRate } from './ranked';
   import type { Pair, Row } from './server/stats';
   import Crest from './Crest.svelte';
   let { pairs, rows, query, cuts }: { pairs: Pair[]; rows: Row[]; query: string; cuts: number[] } = $props();
@@ -7,18 +9,13 @@
     detailed = $state(false),
     selected = $state(''),
     bucket = $state(-1);
-  let names = $derived.by(() => {
-    const counts = new Map<string, number>();
-    for (const r of rows)
-      if (bucket === -1 || r.bucket === bucket) counts.set(r.name, (counts.get(r.name) || 0) + r.picks);
-    return [...counts.keys()].sort((a, b) => counts.get(b)! - counts.get(a)! || a.localeCompare(b));
+  let names = $derived(byWinRate(rows, bucket).map((r) => r.name));
+  let visible = $derived.by(() => {
+    if (!limit) return names;
+    // Keep a focused civ in the grid without moving it ahead of higher win rates.
+    if (names.indexOf(selected) >= limit) return [...names.slice(0, limit - 1), selected];
+    return names.slice(0, limit);
   });
-  let visible = $derived(
-    (selected && names.includes(selected) ? [selected, ...names.filter((n) => n !== selected)] : names).slice(
-      0,
-      limit || undefined,
-    ),
-  );
   let fitted = $derived(!limit && !detailed && visible.length > 10);
   let matrix = $derived.by(() => {
     const cells = new Map<string, { n: number; w: number }>();
@@ -57,11 +54,13 @@
       above,
     };
   }
-  function reset() {
+  async function reset() {
     hide();
-    x = 1;
-    y = 0;
+    await tick();
+    y = Math.max(0, visible.indexOf(selected));
+    x = y === 0 && visible.length > 1 ? 1 : 0;
     grid.scrollTo(0, 0);
+    if (y && !fitted) grid.querySelector(`[data-pos="${y}-0"]`)?.scrollIntoView({ block: 'nearest' });
   }
   function move(e: KeyboardEvent, i: number, j: number) {
     const d = (
@@ -91,7 +90,7 @@
   <div class="bar">
     <div>
       <h2>Head-to-head</h2>
-      <p>Row win rate against each opponent{fitted ? ' · Hover or tap a cell for details' : ''}</p>
+      <p>Row win rate against each opponent · Highest overall win rates first</p>
     </div>
     <div class="tools">
       {#if cuts.length}<select aria-label="Matchup Elo" bind:value={bucket} onchange={reset}>
@@ -120,7 +119,7 @@
           </option>{/each}
       </select>
       <select aria-label="Matrix size" bind:value={limit} onchange={reset}>
-        <option value={10}>Top 10 by picks</option><option value={20}>Top 20 by picks</option><option
+        <option value={10}>Top 10 by win rate</option><option value={20}>Top 20 by win rate</option><option
           value={0}
         >
           All civilizations
