@@ -136,6 +136,9 @@ async function run() {
       await page.setViewportSize({ width, height: 950 });
       const r = await page.goto(origin + '/admin/patches', { waitUntil: 'networkidle' });
       assert.equal(r.status(), 200);
+      assert.match(await page.title(), /Patch review/);
+      assert.match(await page.locator('meta[name=description]').getAttribute('content'), /patches/);
+      assert.match(r.headers()['x-robots-tag'], /noindex/);
       await page.getByText('Add a patch manually').click();
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       if (process.env.SCREEN_DIR)
@@ -164,6 +167,9 @@ async function run() {
     );
     await page.getByRole('link', { name: 'Changelog', exact: true }).click();
     await page.getByLabel('Release date').waitFor();
+    assert.match(await page.title(), /Changelog/);
+    assert.match(await page.locator('meta[name=description]').getAttribute('content'), /changelog/);
+    assert.match(await page.locator('meta[name=robots]').getAttribute('content'), /noindex/);
     assert.equal(await page.locator('[name=version], [name=title]').count(), 0);
     const markdown = '**Updated** [maps](/maps)\n\n- First change\n  - Nested item\n- Second change';
     await page.getByLabel('Changes (Markdown)').fill(markdown);

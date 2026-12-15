@@ -49,36 +49,29 @@
           ? 'Civilizations'
           : titles[data.page],
   );
-  let pageTitle = $derived([title, context, 'aoestats'].filter(Boolean).join(' · '));
-  let description = $derived(
-    data.ranked
-      ? 'Explore Age of Empires II ranked ' +
-          title +
-          ' statistics across ' +
-          data.matches.toLocaleString('en-US') +
-          (data.matches === 1 ? ' match. ' : ' matches. ') +
-          context +
-          '. Compare pick rates, win rates and matchups.'
-      : title +
-          ' on aoestats. Explore ranked Age of Empires II statistics, maps, civilizations and weekly match data.',
-  );
+  let { title: pageTitle, description } = $derived(data.meta);
   let canonical = $derived(origin + page.url.pathname);
+  const image = origin + '/social.png';
+  const imageAlt = 'aoestats · Age of Empires II ranked statistics, with civilization crests';
 </script>
 
 <svelte:head>
   <title>{pageTitle}</title>
   <meta name="description" content={description} />
+  <meta name="theme-color" content="#33ccff" />
   <link rel="canonical" href={canonical} />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="aoestats" />
-  <meta property="og:url" content={canonical + (data.ranked ? page.url.search : '')} />
+  <meta property="og:url" content={canonical + (data.ranked || data.event ? page.url.search : '')} />
   <meta property="og:title" content={pageTitle} />
   <meta property="og:description" content={description} />
-  <meta property="og:image" content={origin + '/social.png'} />
+  <meta property="og:image" content={image} />
+  <meta property="og:image:type" content="image/png" />
   <meta property="og:image:width" content="1200" /><meta property="og:image:height" content="630" />
-  <meta property="og:image:alt" content="aoestats · Age of Empires II ranked statistics" />
+  <meta property="og:image:alt" content={imageAlt} />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:image" content={origin + '/social.png'} />
+  <meta name="twitter:image" content={image} />
+  <meta name="twitter:image:alt" content={imageAlt} />
   <meta name="twitter:title" content={pageTitle} />
   <meta name="twitter:description" content={description} />
   {#if data.demo || data.warning || ['api-info', 'tournaments'].includes(data.page) || data.slug}<meta

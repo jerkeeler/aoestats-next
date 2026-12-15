@@ -10,6 +10,7 @@ export type DetailStats =
       share: number;
       total: number;
       picks: number;
+      wins: number;
       rank: number;
       movement?: Movement;
       mean: number;

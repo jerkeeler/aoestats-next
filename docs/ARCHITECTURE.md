@@ -70,6 +70,7 @@ The public page loader and [stats API](../frontend/src/routes/api/stats/+server.
 
 ## Publication and deployment
 
+- [robots.txt](../frontend/static/robots.txt) points crawlers to the [sitemap](../frontend/src/routes/sitemap.xml/+server.ts), which includes maps and civilizations from published matches. Canonical URLs omit query strings. The server renders [link previews](../frontend/src/lib/server/metadata.ts) from the selected report so shared links retain their filters. Demo, unlisted, error and owner pages request `noindex`.
 - [Bootstrap](../backend/scripts/setup/bootstrap.py) provisions roles and [explicit views](../backend/aoestats/db/access.sql). The public login resolves unqualified tables in `published`. Worker grants cover ingestion and maintenance. The owner login can queue patch edits and manage news and sessions. For a new field, decide separately whether the public views, API and weekly downloads should expose it.
 - [Vite](../frontend/vite.config.ts) selects separate public and owner routes and hooks at build time. Keep owner code in [src/owner](../frontend/src/owner) and its server hook. Exercise both builds and access denials when changing shared modules. Hiding a navigation link leaves the route reachable.
 - [Weekly exports](../backend/aoestats/exports) publish selected fields from a consistent snapshot. Recovery needs a [private archive](../MIGRATION.md#backups-and-recovery). Historical import is a separate operation from starting collection on a fresh database.

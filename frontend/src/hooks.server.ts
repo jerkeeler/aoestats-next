@@ -1,3 +1,4 @@
+import { error } from '@sveltejs/kit';
 import type { Handle } from '@sveltejs/kit/hooks';
 
 // Reject unknown HTML and SvelteKit data routes before a database read.
@@ -7,8 +8,8 @@ const pages = new Set([
 
 export const handle: Handle = async ({ event, resolve }) => {
   if (event.route.id === '/[...path]' && !pages.has(event.params.path?.split('/')[0] ?? ''))
-    return new Response('Not found', { status: 404 });
+    error(404, 'Page not found');
   if (event.url.href.length > 4096 || /%00/i.test(event.url.href))
-    return new Response('Invalid request', { status: 400 });
+    error(400, 'Invalid request');
   return resolve(event);
 };

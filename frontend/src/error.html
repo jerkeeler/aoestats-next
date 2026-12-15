@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>%sveltekit.status% · %sveltekit.error.message% · aoestats</title>
+    <meta name="description" content="aoestats could not display the requested page (error %sveltekit.status%)." />
+    <meta name="robots" content="noindex" />
+    <style>
+      body {
+        color-scheme: light dark;
+        background: Canvas;
+        color: CanvasText;
+        margin: 10vh auto;
+        padding: 0 1rem;
+        max-width: 36rem;
+        font: 1rem system-ui, sans-serif;
+        overflow-wrap: anywhere;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p>aoestats / %sveltekit.status%</p>
+      <h1>%sveltekit.error.message%</h1>
+      <a href="https://aoestats.io/">Return to civilization rankings</a>
+    </main>
+  </body>
+</html>

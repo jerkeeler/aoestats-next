@@ -1,5 +1,6 @@
 import { redirect, error } from '@sveltejs/kit';
 import { report } from '../../lib/server/stats';
+import { metadata } from '../../lib/server/metadata';
 import { siteData } from '../../lib/server/site';
 import { db } from '../../lib/server/db';
 export async function load({ params, url }) {
@@ -20,5 +21,5 @@ export async function load({ params, url }) {
   )
     error(404, 'Civilization not found');
   const result = await report(params.path || 'civs', url.searchParams);
-  return { ...result, site };
+  return { ...result, site, meta: metadata(result) };
 }

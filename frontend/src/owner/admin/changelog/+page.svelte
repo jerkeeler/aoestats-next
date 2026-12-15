@@ -5,6 +5,7 @@
 
 <svelte:head>
   <title>Changelog · aoestats admin</title>
+  <meta name="description" content="Write, preview and publish updates to the aoestats changelog." />
   <meta name="robots" content="noindex,nofollow" />
 </svelte:head>
 <main class="wrap">

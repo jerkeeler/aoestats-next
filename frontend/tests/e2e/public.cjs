@@ -4,6 +4,72 @@ const { createHash } = require('node:crypto');
 const { readFile } = require('node:fs/promises');
 const { chromium } = require('playwright');
 
+async function checkPreviews(browser, origin) {
+  const site = 'https://aoestats.io';
+  const bot = await browser.newPage({ javaScriptEnabled: false, userAgent: 'Discordbot/2.0' });
+  bot.setDefaultTimeout(5000);
+  const robots = await bot.request.get(origin + '/robots.txt');
+  assert.match(robots.headers()['content-type'], /text\/plain/);
+  assert((await robots.text()).includes('Sitemap: ' + site + '/sitemap.xml'));
+  const sitemap = await bot.request.get(origin + '/sitemap.xml');
+  assert.match(sitemap.headers()['content-type'], /application\/xml/);
+  const urls = await bot.evaluate((xml) => {
+    const doc = new DOMParser().parseFromString(xml, 'application/xml');
+    return [...doc.querySelectorAll('urlset > url > loc')].map((loc) => loc.textContent);
+  }, await sitemap.text());
+  assert.equal(new Set(urls).size, urls.length);
+  assert(urls.every((url) => url.startsWith(site + '/') && !/[?#]|\/api|\/tournaments|\/admin/.test(url)));
+
+  const image = await bot.request.get(origin + '/social.png');
+  assert.equal(image.headers()['content-type'], 'image/png');
+  const png = await image.body();
+  function meta(key) {
+    const attr = key.startsWith('og:') ? 'property' : 'name';
+    return bot.locator(`head meta[${attr}="${key}"]`).getAttribute('content');
+  }
+  for (const [path, expected] of [
+    ['/', /head-to-head/],
+    ['/maps', /play rates/],
+    ['/insights', /patches/],
+    ['/civs/britons?map=arabia&min=1000', /Britons.*[\d.]+% win rate.*pick rate.*Arabia.*Elo > 1000/],
+    ['/maps/arabia', /Arabia.*[\d.]+% play rate/],
+    ['/faq', /confidence intervals/],
+    ['/backups', /Parquet/],
+    ['/changelog', /fixes/],
+    ['/api-info', /API/],
+    ['/tournaments', /prize pool/],
+    ['/tournaments/cup', /Showcase Cup/],
+    ['/tournaments/cup/players/Robin?stage=knockout', /Robin.*Showcase Cup/],
+  ]) {
+    assert.equal((await bot.goto(origin + path)).status(), 200, path);
+    const canonical = site + path.split('?')[0];
+    assert.equal(urls.includes(canonical), !/^\/(api-info|tournaments)/.test(path), path);
+    assert.equal(await bot.locator('link[rel=canonical]').getAttribute('href'), canonical);
+    assert.equal(await meta('og:url'), site + path);
+    assert.match(await bot.title(), /.+ · aoestats$/);
+    assert.match(await meta('description'), expected, path);
+    assert.match(await meta('robots'), /noindex/); // The demo is always unlisted.
+    for (const prefix of ['og:', 'twitter:']) {
+      assert.equal(await meta(prefix + 'title'), await bot.title());
+      assert.equal(await meta(prefix + 'description'), await meta('description'));
+      assert.equal(await meta(prefix + 'image'), site + '/social.png');
+      assert(await meta(prefix + 'image:alt'));
+    }
+    assert.equal(await meta('twitter:card'), 'summary_large_image');
+    assert.equal(await meta('og:image:type'), 'image/png');
+    assert.equal(Number(await meta('og:image:width')), png.readUInt32BE(16));
+    assert.equal(Number(await meta('og:image:height')), png.readUInt32BE(20));
+  }
+  for (const path of ['/missing', '/maps/not-a-map']) {
+    assert.equal((await bot.goto(origin + path)).status(), 404);
+    assert.match(await bot.title(), /404/);
+    assert(await meta('description'));
+    assert.match(await meta('robots'), /noindex/);
+  }
+  await bot.close();
+  console.log('Robots, sitemap and server-rendered social previews passed');
+}
+
 (async () => {
   const origin = process.env.DEMO_URL || 'http://127.0.0.1:5274';
   const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL });
@@ -63,6 +129,7 @@ const { chromium } = require('playwright');
       await page.getByText('No completed weekly exports yet.').waitFor();
     }
     assert.deepEqual(failures, []);
+    await checkPreviews(browser, origin);
     console.log('Public bundle, anonymous requests, CSP, API and archive checks passed');
   } finally {
     await browser.close();

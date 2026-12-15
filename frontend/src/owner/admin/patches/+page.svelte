@@ -7,6 +7,7 @@
 
 <svelte:head>
   <title>Patch review · aoestats</title>
+  <meta name="description" content="Review Age of Empires II builds and manage patches for aoestats ranked statistics." />
   <meta name="robots" content="noindex,nofollow" />
 </svelte:head>
 
