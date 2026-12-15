@@ -1,7 +1,9 @@
 <script lang="ts">
   import '../../app.css';
+  import ChangelogBody from '../../lib/ChangelogBody.svelte';
   import Backups from '../../lib/Backups.svelte';
   import Crest from '../../lib/Crest.svelte';
+  import DiscordIcon from '../../lib/DiscordIcon.svelte';
   import MapPicker from '../../lib/MapPicker.svelte';
   import HeatMap from '../../lib/HeatMap.svelte';
   import Elo from '../../lib/Elo.svelte';
@@ -104,6 +106,13 @@
     </div>
   </div>
 </header>
+{#if home}
+  <aside class="launch-banner" aria-label="aoestats launch announcement">
+    <p class="wrap">
+      <strong>The revamped aoestats is live!</strong> We’ll add older match data soon.
+    </p>
+  </aside>
+{/if}
 <main class="wrap">
   <div class="intro">
     {#if data.detail}<Crest name={data.detail} kind={data.page} size={76} />{/if}
@@ -201,8 +210,7 @@
   {:else if data.page === 'changelog'}
     {#each data.changes as item}<section class="panel prose">
         <small>{item.released}</small>
-        <h2>{item.version}</h2>
-        {#each item.changes.changes as change}<p>{change}</p>{/each}
+        <ChangelogBody html={item.html} />
       </section>{:else}<p>No changes published.</p>{/each}
   {:else}
     {#key page.url.pathname + query}
@@ -393,6 +401,12 @@
         </time>
       </span>{/if}
   </div>
+  <div class="feedback">
+    Have questions? Feature requests?
+    <a href="https://discord.gg/KsnQCD8qYV" target="_blank" rel="noopener noreferrer">
+      Join our Discord server! <DiscordIcon />
+    </a>
+  </div>
   <div class="credits">
     Age of Empires II: Definitive Edition © Microsoft Corporation. aoestats uses assets under the
     <a href="https://www.xbox.com/en-us/developers/rules">Microsoft Game Content Usage Rules</a> and is
@@ -403,6 +417,18 @@
 </footer>
 
 <style>
+  .launch-banner {
+    padding-block: 8px;
+    background: color-mix(in oklab, var(--accent) 12%, var(--surface));
+    color: var(--ink-2);
+    font-size: 14px;
+    text-align: center;
+    text-wrap: balance;
+  }
+  .launch-banner strong {
+    color: var(--ink);
+    font-weight: 600;
+  }
   .nav-tools {
     display: flex;
     align-items: center;
@@ -443,6 +469,7 @@
     font-size: 13px;
   }
   .health,
+  .feedback,
   .credits {
     width: 100%;
     color: var(--muted);
@@ -452,6 +479,12 @@
   .health time {
     color: var(--ink-2);
     font-family: 'IBM Plex Mono', monospace;
+  }
+  .feedback a {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--accent);
   }
   .credits {
     font-size: 12px;

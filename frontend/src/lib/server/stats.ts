@@ -1,3 +1,4 @@
+import { markdownSource, renderChangelog, type ChangelogText } from '../changelog';
 import { backups } from './backups';
 import { cached } from './cache';
 import { db } from './db';
@@ -116,7 +117,9 @@ export async function report(path: string, q: URLSearchParams) {
   const version: string | undefined = state?.version;
   const changes =
     page === 'changelog'
-      ? (await db.query('select version,released::text,changes from news order by released desc')).rows
+      ? (await db.query<{ released: string; changes: ChangelogText }>(
+          'select released::text,changes from news order by news.released desc,id desc',
+        )).rows.map(({ released, changes }) => ({ released, html: renderChangelog(markdownSource(changes)) }))
       : [];
   const result = {
     detailStats: null as DetailStats | null,

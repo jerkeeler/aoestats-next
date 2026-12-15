@@ -10,7 +10,7 @@ stack() {
 trap 'stack down -v' EXIT
 stack build init web
 stack up -d --no-build
-stack exec -T maintenance /app/.venv/bin/python -c 'from jobs import sweep, weekly; sweep.delay(); weekly.delay()'
+stack exec -T maintenance /app/.venv/bin/python -c 'from aoestats.workers.jobs import sweep, weekly; sweep.delay(); weekly.delay()'
 for i in $(seq 1 45); do
     if [ "$(stack exec -T postgres psql -U postgres -d aoe -Atc "
         select count(*)=1 and bool_and(id=777001 and attempts=2 and state='done')

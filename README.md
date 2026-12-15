@@ -2,7 +2,24 @@
 
 SvelteKit renders ranked and tournament statistics directly from PostgreSQL. Python and SQLAlchemy Core own schema creation, historical import and Relic ingestion. The browser never connects to the database. See [the Redux audit and migration guide](MIGRATION.md).
 
-For Redux migration, restore the PostgreSQL dump first. Then run `backend/archive_dumps.py` to retain the original historical Parquets in private storage with a verified inventory. Use the PostgreSQL restore for historical rows. Merge newer ranked games with the carryover tool after import.
+For Redux migration, restore the PostgreSQL dump first. Then run `uv run python -m scripts.migration.archive_dumps` from `backend/` to retain the original historical Parquets in private storage with a verified inventory. Use the PostgreSQL restore for historical rows. Merge newer ranked games with the carryover tool after import.
+
+## Backend map
+
+Run Python commands from `backend/` with `uv run python -m <module>`. Start in [aoestats/workers](backend/aoestats/workers) to follow a running service.
+
+| Directory under `backend/` | Responsibility |
+| --- | --- |
+| `aoestats/workers/` | The ladder collector polls profiles. The lobby poller hands missing IDs to Celery tasks in `jobs.py`. |
+| `aoestats/integrations/` | `relic/` handles the provider contract, community API requests and lobby snapshots. `news.py` reads the official patch feed. |
+| `aoestats/matches/` | `catalog.py` reads dated IDs and labels from `data/`. `parsing.py` validates a match and builds game and seat rows. `ingest.py` stores accepted and held payloads. |
+| `aoestats/db/` | `models.py` defines SQLAlchemy tables. `schema.py` initializes and upgrades the database. `summary.py` maintains statistics alongside the SQL files. |
+| `aoestats/exports/` | Local snapshots, weekly publication and Parquet import and export. |
+| `scripts/` | One-time setup, Redux migration and benchmarks live in `setup/`, `migration/` and `benchmarks/`. Manual history, patch and API checks live directly under `scripts/`. |
+
+Both collection paths call `matches.ingest`. It uses [patch assignment](backend/aoestats/patches.py) and queues each new game for `db.summary.refresh` in the same transaction. The two launchers at the backend root keep existing macOS launchd jobs working.
+
+Python tests live in `backend/tests/`, frontend tests in `frontend/tests/` and the offline Compose suite and shared fixtures in `tests/live/`. See [verification](#verification).
 
 ## Exploring ranked statistics
 
@@ -36,7 +53,7 @@ export REDIS_URL=''  # Set a Redis URL to enable the optional cache.
 # Once, after PostgreSQL accepts connections
 psql "$DATABASE_URL" -c 'create database aoe_demo'
 psql "$DATABASE_URL" -c 'create database aoe_test'
-(cd backend && DATABASE_URL="${DATABASE_URL}_demo" uv run python demo.py)
+(cd backend && DATABASE_URL="${DATABASE_URL}_demo" uv run python -m scripts.setup.demo)
 cd frontend
 npm ci
 DATABASE_URL="${DATABASE_URL}_demo" npm run dev -- --port 5274
@@ -48,21 +65,21 @@ The demo contains generated matches and a fictional tournament. The sample data 
 
 The website, demo, database restore, exports and tests work without a live provider. Set `AOE_DEV_HOST` in the ignored `frontend/.env.local` to allow one additional Vite hostname.
 
-Live collection and optional recovery use a trusted external Python module named `aoestats_provider`. Install it from a trusted local source after syncing dependencies. Verify with `cd backend && .venv/bin/python match_source.py`. Never install a similarly named dependency from an untrusted index.
+Live collection and optional recovery use a trusted external Python module named `aoestats_provider`. Install it from a trusted local source after syncing dependencies. Verify with `cd backend && .venv/bin/python -m aoestats.integrations.relic.provider`. Never install a similarly named dependency from an untrusted index.
 
-The [adapter](backend/match_source.py) checks for API version 1. The [offline fixture](tests/live/aoestats_provider.py) illustrates the interface with synthetic data. Keep deployment code outside this repository and mount it read-only into the workers. Missing providers stop collection before processing records.
+The [adapter](backend/aoestats/integrations/relic/provider.py) checks for API version 1. The [offline fixture](tests/live/aoestats_provider.py) illustrates the interface with synthetic data. Keep deployment code outside this repository and mount it read-only into the workers. Missing providers stop collection before processing records.
 
 ## Ranked collection
 
 Run in backend against the local aoe database. Use a separate empty database for migration.
 
 ```sh
-uv run python db.py
-uv run python collector.py --once
-uv run python relic.py --retry
+uv run python -m aoestats.db.schema
+uv run python -m aoestats.workers.collector --once
+uv run python -m scripts.history --retry
 ```
 
-The macOS installation on this workstation already runs under launchd. For another Mac, run `uv run python install_collector.py` once to install the 15-minute collector, and `uv run python install_collector.py --weekly` for the previous completed UTC week's Parquet export on Sundays at 06:15 local time. Both jobs run at login and require the local Compose PostgreSQL service. They write logs under ~/Library/Logs. The installer refuses to overwrite a plist. To stop a job, boot it out and move the plist outside LaunchAgents to prevent automatic loading at the next login.
+The macOS installation on this workstation already runs under launchd. For another Mac, run `uv run python -m scripts.setup.install_collector` once to install the 15-minute collector, and `uv run python -m scripts.setup.install_collector --weekly` for the previous completed UTC week's Parquet export on Sundays at 06:15 local time. Both jobs run at login and require the local Compose PostgreSQL service. They write logs under ~/Library/Logs. The installer refuses to overwrite a plist. To stop a job, boot it out and move the plist outside LaunchAgents to prevent automatic loading at the next login.
 
 ```sh
 launchctl print "gui/$(id -u)/io.aoestats.next.collect"
@@ -74,11 +91,11 @@ mv ~/Library/LaunchAgents/io.aoestats.next.collect.plist ~/Library/Logs/
 
 The collector follows AoM Stats' profile discovery, changed-profile checks, recent histories and cache refresh sequence. It polls ladders 3, 4, 13, 14, 1, 2, 15 and 16. Each pass checks the first 200 profiles and advances a saved page per ladder. PAGES_PER_LADDER changes the advance. Only changed or stale profiles need history. Requests group five profiles with up to four in flight. The advisory lock prevents concurrent collectors. At the default limit a full sweep of 45,000 profiles can take about 56 hours. Busy players may have more games than the recent-history window. This is a rolling sample. Increase coverage after measuring cycle time, API limits and disk growth.
 
-Only supported AUTOMATCH types in relic_match_types.toml enter the live pipeline. Custom games and Return of Rome are skipped. Unsupported types previously held in inbox may still be present from earlier experiments. Incomplete ranked games stay in inbox with a problem. Replay info stays in the original payload. No replay files are downloaded or parsed. Game mod IDs take precedence over the release calendar. See [patch operations](PATCHES.md).
+Only supported AUTOMATCH types in `backend/aoestats/matches/data/relic_match_types.toml` enter the live pipeline. Custom games and Return of Rome are skipped. Unsupported types previously held in inbox may still be present from earlier experiments. Incomplete ranked games stay in inbox with a problem. Replay info stays in the original payload. No replay files are downloaded or parsed. Game mod IDs take precedence over the release calendar. See [patch operations](PATCHES.md).
 
 ### Relic and statistics endpoints
 
-The original [AoE Stats FAQ](https://aoestats.io/faq/) points to [LibreMatch's WorldsEdgeLink reference](https://librematch.github.io/wiki/rlink/index.html). Use `https://aoe-api.worldsedgelink.com` with `title=age2`. The collector uses the same community leaderboard paths as Athens. Run `uv run python verify_relic.py` in backend for a read-only live check.
+The original [AoE Stats FAQ](https://aoestats.io/faq/) points to [LibreMatch's WorldsEdgeLink reference](https://librematch.github.io/wiki/rlink/index.html). Use `https://aoe-api.worldsedgelink.com` with `title=age2`. The collector uses the same community leaderboard paths as Athens. Run `uv run python -m scripts.verify_relic` in backend for a read-only live check.
 
 Set both DATABASE_URL and REDIS_URL for local web builds and development. Leave REDIS_URL empty to disable caching or use redis://127.0.0.1:56382. The unlisted `/api/stats` endpoint accepts `mode`, `patch`, `map`, `mirrors`, `min`, `max` and `cuts`. It returns match counts, applied filters and rows by civilization and map. See [performance measurements](PERFORMANCE.md) and [migration and backup procedures](MIGRATION.md).
 
@@ -86,7 +103,7 @@ Set both DATABASE_URL and REDIS_URL for local web builds and development. Leave 
 
 Run from this repository root. Set `PROVIDER_COMPOSE` to the path of your external worker overlay. The offline integration test below runs independently.
 
-1. Set separate `POSTGRES_PASSWORD` and `WEB_DB_PASSWORD` values in the private Compose environment before initialization. Generate each with `openssl rand -hex 32`. Live Compose requires both. The init service provisions the read-only `aoestats_web` role and checks its grants. The web password must contain at least 24 URL-safe characters. Changing the variable alone cannot rotate an existing database password. Published ports bind to loopback. The defaults are 55438 for PostgreSQL, 56382 for the dashboard cache and 5375 for the web server. Override `PG_PORT`, `CACHE_PORT` or `WEB_PORT` to avoid existing listeners.
+1. Set separate `POSTGRES_PASSWORD` and `WEB_DB_PASSWORD` values in the private Compose environment before initialization. Generate each with `openssl rand -hex 32`. Live Compose requires both. The init service provisions `aoestats_web` with read-only transactions by default. Explicit writes are limited to users, sessions, patch review requests and changelog entries. See [private administration](PATCHES.md) for the Steam owner, site origin and Discord webhook settings. The web password must contain at least 24 URL-safe characters. Changing the variable alone cannot rotate an existing database password. Published ports bind to loopback. The defaults are 55438 for PostgreSQL, 56382 for the dashboard cache and 5375 for the web server. Override `PG_PORT`, `CACHE_PORT` or `WEB_PORT` to avoid existing listeners.
 2. Supply the match provider to the lobby, priority and maintenance processes through the overlay.
 3. Set `AGE2_APP_BINARY_CHECKSUM` and `AGE2_DATA_CHECKSUM` for the current Age II build when available. The defaults of -1 are placeholders.
 4. Use a single Beat scheduler. Stop any standalone collector or launchd collection job targeting the same database at cutover. Keep the Mac weekly job only if you also need its private local copies. Follow [the migration guide](MIGRATION.md) before starting collection on a restored database.
@@ -148,11 +165,11 @@ index update is needed. To populate the last complete week immediately or
 recover a missed Sunday during the same week, run the following commands.
 
 ```sh
-age2_stack exec -T maintenance /app/.venv/bin/python -c 'from jobs import weekly; weekly.delay()'
+age2_stack exec -T maintenance /app/.venv/bin/python -c 'from aoestats.workers.jobs import weekly; weekly.delay()'
 age2_stack logs --tail 30 maintenance
 ```
 
-For local development, `backup.py --weekly` publishes in `backups/public`
+For local development, `uv run python -m aoestats.exports.backup --weekly` publishes in `backups/public`
 alongside the existing private weekly snapshot. The Mac launch agent uses
 06:15 local time. Only the Docker schedule is fixed to 06:15 UTC. Set
 `DUMP_DIR` on the web process to change the public directory. Never point it
@@ -188,7 +205,7 @@ select s.civ, count(*) from seat s left join catalog c on c.id=s.civ
 where c.id is null group by 1 order by 2 desc;
 ```
 
-After verifying a name, add the exact key and its canonical lowercase slug to backend/aliases.json. A fictional example is `{"redux:999":"example_civ"}`. Run `uv run python db.py` from backend against the intended database and reload. The query resolves the original IDs at read time. Multiple IDs may share a slug. An optional frontend/static/civs/example_civ.webp adds the crest on rebuild. For a reassignment of an existing Relic ID, create a new dated configuration before ingestion. Editing a previous era changes the interpretation of all records keyed to that era. Removing an alias from the file does not delete its database row.
+After verifying a name, add the exact key and its canonical lowercase slug to `backend/aoestats/matches/data/aliases.json`. A fictional example is `{"redux:999":"example_civ"}`. Run `uv run python -m aoestats.db.schema` from backend against the intended database and reload. The query resolves the original IDs at read time. Multiple IDs may share a slug. An optional frontend/static/civs/example_civ.webp adds the crest on rebuild. For a reassignment of an existing Relic ID, create a new dated configuration before ingestion. Editing a previous era changes the interpretation of all records keyed to that era. Removing an alias from the file does not delete its database row.
 
 ## Verification
 
@@ -199,6 +216,6 @@ From the root with the local aoe DATABASE_URL shown above, use the dedicated emp
 (cd frontend && npx vitest run && npm run check && npm run build)
 (cd frontend && export CHROME_CHANNEL=chrome DEMO_URL=http://127.0.0.1:5274 DATABASE_URL="${DATABASE_URL}_demo"
  for suite in controls patch-history map-matchup navigation ranked insights
- do node "e2e/$suite.cjs" || exit 1
+ do node "tests/e2e/$suite.cjs" || exit 1
  done)
 ```

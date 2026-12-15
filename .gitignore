@@ -28,6 +28,3 @@ test-results/
 aoestats_provider.py
 !tests/live/aoestats_provider.py
 /backend/*.json
-!/backend/sample.json
-!/backend/aliases.json
-!/backend/civ.json
