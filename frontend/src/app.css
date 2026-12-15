@@ -245,6 +245,15 @@ label:has(select) {
   flex: 1.5;
   min-width: 130px;
 }
+.filters .patch-filter {
+  flex: 2.5 1 165px;
+  grid-column: span 2;
+}
+@media (max-width: 850px) {
+  .filters label:has(select) {
+    grid-column: 1/-1;
+  }
+}
 button,
 select,
 input {

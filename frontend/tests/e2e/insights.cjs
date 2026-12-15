@@ -21,17 +21,19 @@ const assert = require('node:assert/strict');
       const verify = async (min, max, patch) => {
         const q = new URL(page.url()).searchParams;
         const { rows } = await db.query(
-          `select count(*)::int total, count(*) filter(where c.slug='britons')::int picks,
-            count(*) filter(where c.slug='britons' and s.won)::int wins
+          `select coalesce(c.slug,'unknown-'||s.civ) as name, count(distinct g.id)::int games,
+            count(*)::int picks, count(*) filter(where s.won)::int wins
            from game g join seat s on s.game=g.id left join catalog c on c.id=s.civ
            where g.mode=$1 and g.elo>$2 and g.elo<=$3 and ($4 or not g.mirror)
            and ($5::text is null or g.map=$5) and ($6::int is null or g.patch=$6)
            and (g.patch is null or exists(select from patch p where p.number=g.patch and published))
-           and g.size>1 and g.seconds between 300 and 10800`,
+           and g.size>1 and g.seconds between 300 and 10800 group by 1`,
           [q.get('mode') || 'random_map', min, max, q.has('mirrors'), q.get('map'), patch],
         );
-        const { total, picks, wins } = rows[0];
-        assert(picks > 0);
+        const total = rows.reduce((sum, row) => sum + row.picks, 0);
+        const eligible = rows.filter((row) => row.games >= 50);
+        assert.equal(await panel.locator('.crest').count(), eligible.length);
+        const { picks, wins } = eligible.find((row) => row.name === 'britons');
         const expected =
           'Britons, ' +
           ((100 * wins) / picks).toFixed(2) +
@@ -58,16 +60,24 @@ const assert = require('node:assert/strict');
       await verify(-1, 999999, null);
       const btn = (label) => panel.getByRole('button', { name: label, exact: true });
       const clock = panel.locator('.axis strong');
-      const patches = await panel.locator('.timeline [aria-label^="Show patch"]').allTextContents();
+      const { rows: calendar } = await db.query(
+        'select number::text, description from patch where published order by released desc, patch.number desc limit 5',
+      );
+      const patches = calendar.reverse().map((p) => p.number);
+      const labels = calendar.map((p) => [p.number, p.description].filter(Boolean).join(' · '));
+      assert.deepEqual(await panel.locator('.timeline [aria-label^="Show patch"]').allTextContents(), labels);
+      for (const [i, id] of patches.entries()) {
+        assert.equal(await page.locator(`[name=patch] option[value="${id}"]`).textContent(), labels[i]);
+      }
       assert(patches.length > 1);
       await btn('Play patches').click();
       await btn('Pause patches').click();
-      assert.equal(await clock.innerText(), 'Patch ' + patches[0]);
+      assert.equal(await clock.innerText(), 'Patch ' + labels[0]);
       await verify(-1, 999999, patches[0]);
-      await btn('Show patch ' + patches.at(-2)).click();
+      await btn('Show patch ' + labels.at(-2)).click();
       const position = await panel.locator('.crest.active').getAttribute('style');
       await btn('Play patches').click();
-      await panel.getByText('Patch ' + patches.at(-1), { exact: true }).waitFor();
+      await panel.getByText('Patch ' + labels.at(-1), { exact: true }).waitFor();
       assert.notEqual(await panel.locator('.crest.active').getAttribute('style'), position);
       await verify(-1, 999999, patches.at(-1));
       assert((await panel.locator('line').count()) > 0);
@@ -85,19 +95,23 @@ const assert = require('node:assert/strict');
         { waitUntil: 'networkidle' },
       );
       await verify(900, 1700, null);
+      assert.equal(await panel.getByLabel('Min games per civ').count(), 0);
+      await panel.getByText(/at least 50 games/).waitFor();
       await panel.getByLabel('Insights Elo').selectOption('0');
       await verify(900, 1200, null);
       await panel.getByLabel('Insights Elo').selectOption('1');
-      await btn('Show patch ' + patches.at(-1)).click();
-      await verify(1200, 1700, patches.at(-1));
+      await verify(1200, 1700, null);
       await panel.getByLabel('Compare civilization').selectOption('britons');
+      await btn('Show patch ' + labels.at(-1)).click();
+      await panel.getByText(/No civilization reached 50 games/).waitFor();
+      assert.equal(await panel.locator('.crest').count(), 0);
       const link = new URL(await panel.locator('.detail').getAttribute('href'), base);
       assert.equal(link.pathname, '/civs/britons');
       for (const [key, value] of new URL(page.url()).searchParams) {
         assert.equal(link.searchParams.get(key), key === 'patch' ? patches.at(-1) : value);
       }
       await page.goto(base + '/insights?patch=' + patches[0], { waitUntil: 'networkidle' });
-      assert.equal(await btn('Show patch ' + patches.at(-1)).count(), 0);
+      assert.equal(await btn('Show patch ' + labels.at(-1)).count(), 0);
       assert.equal(await page.locator('#rankings').count(), 0);
       assert.deepEqual(errors, []);
       console.log(width, 'Insights patch playback, trails, navigation and filtered rates matched PostgreSQL');

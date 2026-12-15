@@ -86,7 +86,8 @@ export function aggregate(blocks: Block[], catalog: Map<string, string>, selecti
   const history = new Map<string, Count[][]>();
   const pairCounts = new Uint32Array(matrix ? bands * width * width : 0);
   const pairWins = new Uint32Array(pairCounts.length);
-  let matches = 0,
+  let sampleGame = 0,
+    matches = 0,
     mapTotal = 0,
     secondsSum = 0,
     selections = 0;
@@ -118,15 +119,13 @@ export function aggregate(blocks: Block[], catalog: Map<string, string>, selecti
       if (selectedMap && maps[map] !== selectedMap) continue;
       const band = bucket(elo, f.cuts);
       const samples = trends ? (points[profile ? bucket(elo, eloBands) : band] ??= []) : undefined;
+      // Comparison patches also include games outside the selected match count.
+      if (samples) sampleGame++;
       let selected = false;
       for (let i = start; i < offset; i += 4) {
         const civ = civIndex[view.getUint16(i)];
         const won = data[i + 3];
-        if (samples) {
-          const sample = (samples[civ] ??= new Count());
-          sample.picks++;
-          sample.wins += won;
-        }
+        if (samples) (samples[civ] ??= new Count()).add(sampleGame, won, seconds);
         if (!current || (profile && civ !== target)) continue;
         if (!selected) matches++;
         selected = true;
@@ -179,8 +178,8 @@ export function aggregate(blocks: Block[], catalog: Map<string, string>, selecti
   const samples: InsightRow[] = [];
   for (const [patch, points] of history) {
     points.forEach((band, bucket) =>
-      band.forEach(({ picks, wins }, i) => {
-        samples.push({ patch, bucket, name: names[i], picks, wins });
+      band.forEach(({ games, picks, wins }, i) => {
+        samples.push({ patch, bucket, name: names[i], games, picks, wins });
       }),
     );
   }
@@ -199,7 +198,7 @@ export function aggregate(blocks: Block[], catalog: Map<string, string>, selecti
   if (mapDetail && matches)
     detailStats = { kind: 'maps', games: matches, total: mapTotal, share: (100 * matches) / mapTotal };
   if (profile && matches) {
-    const result = civProfile(samples, detail, f.patch, releases, secondsSum / selections, !!f.cuts.length);
+    const result = civProfile(samples, detail, f.patch, recent, secondsSum / selections, !!f.cuts.length);
     if (result) {
       detailStats = result.detailStats;
       rows.patches = result.patches;

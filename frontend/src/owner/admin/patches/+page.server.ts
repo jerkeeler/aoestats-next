@@ -18,6 +18,7 @@ type Review = {
 type Suggestion = Pick<Review, 'number' | 'started_at' | 'url' | 'description'>;
 type Release = Suggestion &
   Pick<Review, 'gamemod_id' | 'app_binary_checksum' | 'data_checksum'> & {
+    number: number;
     revision: string;
     published: boolean;
     conflict: boolean | null;

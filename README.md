@@ -67,7 +67,7 @@ npm ci
 DATABASE_URL="${DATABASE_URL}_demo" npm run dev -- --port 5274
 ```
 
-The demo contains generated matches and a fictional tournament. The sample data label follows the database suffix. Try [a custom Elo range](http://localhost:5274/?min=1000&max=1300), [patch comparisons](http://localhost:5274/insights) or [the tournament](http://localhost:5274/tournaments/cup). The server uses the latest published patch by default. Select all patches for records with a missing patch. Elo uses the pregame match average and intervals (low, high]. Use a preset or enter one range. Insights compares up to six published patches. Maps count distinct games. Civilization shares use player selections. Opponent rows pair players on different teams.
+The demo contains generated matches and a fictional tournament. The sample data label follows the database suffix. Try [a custom Elo range](http://localhost:5274/?min=1000&max=1300), [patch comparisons](http://localhost:5274/insights) or [the tournament](http://localhost:5274/tournaments/cup). The server uses the latest published patch by default. Select all patches for records with a missing patch. Elo uses the pregame match average and intervals (low, high]. Use a preset or enter one range. Insights and civilization history compare up to five published patches. Insights shows civilizations with at least 50 distinct games in the selected sample. Maps count distinct games. Civilization shares use player selections. Opponent rows pair players on different teams.
 
 ## Match provider
 

@@ -30,7 +30,7 @@
 <section class="panel metric" style:--tone={tone}>
   <div class="bar">
     <h2>{title}</h2>
-    <span>Patch {current.number}</span><strong>{format(current[metric])}</strong>
+    <span>Patch {current.label}</span><strong>{format(current[metric])}</strong>
   </div>
   <div class="chart" class:single={points.length === 1}>
     <div class="axis">
@@ -62,8 +62,9 @@
             onfocus={() => focus(i)}
             onclick={() => focus(i)}
             onmousemove={() => focus(i)}
+            title={point.label}
             aria-label={'Patch ' +
-              point.number +
+              point.label +
               ', ' +
               format(value) +
               ', ' +

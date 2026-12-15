@@ -163,7 +163,7 @@ export async function report(path: string, q: URLSearchParams) {
     detail,
     ranked,
     patches,
-    history: history ? calendar.filter((p) => f.patch === 'all' || recent.includes(p.number)).reverse() : [],
+    history: history ? calendar.filter((p) => recent.includes(p.number)).reverse() : [],
     modes,
     f,
     warning,
@@ -353,7 +353,7 @@ export async function report(path: string, q: URLSearchParams) {
         patches,
         f.patch === 'all' ? [...patches, 'Unassigned'] : recent,
       );
-      const profile = civProfile(data, detail, f.patch, releases, mean, f.cuts.length > 0);
+      const profile = civProfile(data, detail, f.patch, recent, mean, f.cuts.length > 0);
       if (profile) {
         result.detailStats = profile.detailStats;
         result.rows.patches = profile.patches;

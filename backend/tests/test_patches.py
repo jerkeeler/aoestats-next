@@ -43,6 +43,7 @@ def test_first_install_patch(conn):
     start = datetime(2026, 10, 27, 17, 4, 41, tzinfo=UTC)
     row = run("select * from patch").one()
     assert row.number == 188329 and row.published and not row.auto_publish
+    assert row.description == "Garrison survival fix"
     assert row.released == start.date() and row.started_at == start
     assert (
         row.url

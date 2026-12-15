@@ -1,18 +1,39 @@
 import { expect, test } from 'vitest';
-import { civProfile, rankRows, mapQuery, clock } from '../src/lib/ranked';
+import { byWinRate, civProfile, rankRows, mapQuery, clock } from '../src/lib/ranked';
+import { patchLabel } from '../src/lib/navigation';
 import { patchHistory } from '../src/lib/history';
 import type { Row } from '../src/lib/server/stats';
 
 const releases = ['2', '1'];
 const all = [
-  { name: 'a', patch: '1', bucket: 0, picks: 8, wins: 2 },
-  { name: 'b', patch: '1', bucket: 0, picks: 2, wins: 1 },
-  { name: 'a', patch: '2', bucket: 0, picks: 3, wins: 3 },
-  { name: 'b', patch: '2', bucket: 0, picks: 2, wins: 0 },
-  { name: 'a', patch: '2', bucket: 1, picks: 7, wins: 3 },
-  { name: 'b', patch: '2', bucket: 1, picks: 8, wins: 4 },
+  { name: 'a', patch: '1', bucket: 0, games: 8, picks: 8, wins: 2 },
+  { name: 'b', patch: '1', bucket: 0, games: 2, picks: 2, wins: 1 },
+  { name: 'a', patch: '2', bucket: 0, games: 3, picks: 3, wins: 3 },
+  { name: 'b', patch: '2', bucket: 0, games: 2, picks: 2, wins: 0 },
+  { name: 'a', patch: '2', bucket: 1, games: 7, picks: 7, wins: 3 },
+  { name: 'b', patch: '2', bucket: 1, games: 8, picks: 8, wins: 4 },
 ];
 const calendar = [...releases].reverse().map((number) => ({ number, released: null }));
+test('uses combined wins and picks for matrix order, with alphabetical ties', () => {
+  const rows = [
+    { name: 'c', bucket: 0, games: 1, picks: 1, wins: 1 },
+    { name: 'a', bucket: 0, games: 4, picks: 4, wins: 2 },
+    { name: 'b', bucket: 0, games: 2, picks: 2, wins: 1 },
+    { name: 'c', bucket: 1, games: 9, picks: 9, wins: 2 },
+  ];
+  expect(byWinRate(rows).map((r) => r.name)).toEqual(['a', 'b', 'c']);
+  expect(byWinRate(rows, 0).map((r) => r.name)).toEqual(['c', 'a', 'b']);
+});
+test('patch labels handle missing descriptions and keep the patch number', () => {
+  expect(patchLabel('169123', 'Naval overhaul')).toBe('169123 · Naval overhaul');
+  expect(patchLabel('169123', '  ')).toBe('169123');
+  expect(patchLabel(169123)).toBe('169123');
+});
+test('limiting chart history preserves all-patch metrics', () => {
+  const profile = civProfile(all, 'a', 'all', ['2'], 1, false)!;
+  expect(profile.patches.map((p) => p.name)).toEqual(['2']);
+  expect(profile.detailStats).toMatchObject({ picks: 18, wins: 8 });
+});
 test('rank, share and rank change use all picks before filtering to the detail', () => {
   const profile = civProfile(all, 'a', '2', releases, 1500, true)!;
   expect(profile.detailStats).toMatchObject({
@@ -36,7 +57,7 @@ test('rank, share and rank change use all picks before filtering to the detail',
 });
 test('combined rankings are weighted, gaps are distinct from zero pick share', () => {
   const profile = civProfile(
-    [...all, { name: 'a', patch: 'Unassigned', bucket: 0, picks: 2, wins: 1 }],
+    [...all, { name: 'a', patch: 'Unassigned', bucket: 0, games: 2, picks: 2, wins: 1 }],
     'b',
     'all',
     releases,

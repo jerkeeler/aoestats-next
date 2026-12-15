@@ -1,6 +1,6 @@
 import type { Row } from './server/stats';
 
-export type Release = { number: string; released: string | null };
+export type Release = { number: string; released: string | null; label?: string };
 
 export function patchHistory(
   calendar: Release[],
@@ -20,6 +20,7 @@ export function patchHistory(
     const { wins, picks, rank, share } = totals.get(release.number) ?? { wins: 0, picks: 0 };
     return {
       ...release,
+      label: release.label ?? release.number,
       wins,
       picks,
       rank: rank ?? null,

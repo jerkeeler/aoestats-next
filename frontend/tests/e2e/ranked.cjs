@@ -16,7 +16,7 @@ const assert = require('node:assert/strict');
     const current = patches.at(-1).number;
     const prior = patches.at(-2).number;
     const slug = 'britons';
-    async function samples(patch = null, map = null, low = 0, high = 999999, mode = 'random_map') {
+    async function population(patch = null, map = null, low = 0, high = 999999, mode = 'random_map') {
       const { rows } = await db.query(
         `with counts as (
  select coalesce(c.slug,'unknown-'||s.civ) as name,count(distinct g.id)::int games,
@@ -29,8 +29,9 @@ const assert = require('node:assert/strict');
  100*picks::float8/sum(picks) over() as share from counts`,
         [mode, patch, map, low, high],
       );
-      return rows.find((r) => r.name === slug);
+      return rows.sort((a, b) => a.pos - b.pos);
     }
+    const samples = async (...args) => (await population(...args)).find((r) => r.name === slug);
     const curr = await samples(current),
       prev = await samples(prior);
     const clock = (n) => Math.floor(Math.round(n) / 60) + ':' + String(Math.round(n) % 60).padStart(2, '0');
@@ -53,8 +54,17 @@ const assert = require('node:assert/strict');
           [false, []],
         );
       const table = p.locator('#rankings');
+      const verifyMatrix = async (expected) => {
+        for (const group of ['thead', 'tbody']) {
+          const axis = await p.locator('.matrix ' + group + ' th a').evaluateAll((links) =>
+            links.map((a) => decodeURIComponent(a.pathname.split('/').pop())),
+          );
+          assert.deepEqual(axis, expected.map((r) => r.name));
+        }
+      };
       await go('/');
       await layout();
+      await verifyMatrix(await population(current));
       const all = table.locator('tbody tr');
       if (width > 700) {
         await table.getByText('Avg. length', { exact: true }).click();
@@ -87,9 +97,12 @@ const assert = require('node:assert/strict');
       await p.locator('#history a').click();
       await p.waitForURL('**#history');
       const charts = p.locator('.companion section');
+      const count = Math.min(5, patches.length);
+      assert.equal(await charts.first().locator('button').count(), count);
+      assert.equal(await charts.last().locator('button').count(), count);
       for (const [i, r] of [
-        [patches.length - 2, prev],
-        [patches.length - 1, curr],
+        [count - 2, prev],
+        [count - 1, curr],
       ]) {
         await charts.first().locator('button').nth(i).click();
         assert.equal(await charts.first().locator('strong').innerText(), '#' + r.pos);
@@ -130,6 +143,13 @@ const assert = require('node:assert/strict');
       await table.locator('input[type=search]').fill('Britons');
       const team = await samples(null, null, 0, 999999, 'team_random_map');
       assert.equal((await all.locator('td').nth(2).textContent()).trim(), team.picks.toLocaleString('en-US'));
+      await go('/?mode=team_random_map&patch=all&map=arabia&min=900&max=1700&cuts=1200');
+      await verifyMatrix(await population(null, 'arabia', 900, 1700, 'team_random_map'));
+      await p.getByLabel('Matchup Elo').selectOption('1');
+      const upper = await population(null, 'arabia', 1200, 1700, 'team_random_map');
+      await verifyMatrix(upper);
+      await p.getByLabel('Matrix size').selectOption('10');
+      await verifyMatrix(upper.slice(0, 10));
       console.log(
         width,
         'rank, rank change, duration, pick rates, team samples, navigation and custom Elo charts verified',
