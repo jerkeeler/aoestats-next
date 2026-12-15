@@ -3,8 +3,8 @@
 import argparse
 import json
 import os
-from pathlib import Path
 import subprocess
+from pathlib import Path
 
 APP = Path(__file__).resolve().parents[1]
 ROOT = APP.parent
@@ -83,12 +83,19 @@ def verify(siblings):
     isolated(public["services"])
     cfg = render(APP, files + ["compose.admin.yaml"])
     services = cfg["services"]
-    isolated(services, ["admin"])
+    isolated(services)
     admin = services["admin"]
-    check(set(admin["networks"]) == {"operators", "identity"}, "owner network")
     check(
-        len(admin["ports"]) == 1 and admin["ports"][0]["host_ip"] == "127.0.0.1",
-        "owner bind",
+        set(admin["networks"]) == {"operators", "identity", "aoestats-owner-proxy"}
+        and "aoestats-owner" in admin["networks"]["aoestats-owner-proxy"]["aliases"]
+        and cfg["networks"]["aoestats-owner-proxy"]["external"],
+        "owner network",
+    )
+    check(
+        admin["environment"]["ORIGIN"]
+        == admin["environment"]["SITE_ORIGIN"]
+        == "https://aoestats.io",
+        "owner origin",
     )
     check(
         admin["build"]["target"] == "admin" and not admin["environment"]["REDIS_URL"],
@@ -104,6 +111,10 @@ def verify(siblings):
         env = service.get("environment", {})
         nets = service.get("networks", {})
         check(("aoestats-proxy" in nets) == (name == "web"), f"{name} on proxy")
+        check(
+            ("aoestats-owner-proxy" in nets) == (name == "admin"),
+            f"{name} on owner proxy",
+        )
         if name in {
             "init",
             "admin",
@@ -161,7 +172,8 @@ def verify(siblings):
         "public ports",
     )
     check(
-        set(proxy["caddy"]["networks"]) == {"aomstats-proxy", "aoestats-proxy"},
+        set(proxy["caddy"]["networks"])
+        == {"aomstats-proxy", "aoestats-proxy", "aoestats-owner-proxy"},
         "proxy isolation",
     )
 

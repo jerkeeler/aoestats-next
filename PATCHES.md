@@ -1,8 +1,8 @@
 # Age II patch assignment
 
-## Private administration
+## Owner administration
 
-The public build has no owner or login routes. The optional owner build connects as `aoestats_admin` and has no shared Redis cache. Steam OpenID verifies one configured owner. Sessions last one day and logout revokes them.
+Open [aoestats.io/admin](https://aoestats.io/admin) to sign in through Steam. The public build has no owner or login routes. Caddy serves those paths from the separate owner build, which connects as `aoestats_admin` and has no shared Redis cache. Steam OpenID verifies one configured owner. Sessions last one day and logout revokes them.
 
 For a server configured by the [agent runbook](docs/AGENT-ROLLOUT.md), set `ADMIN_STEAM_ID` to the owner's 17-digit SteamID64 and `ADMIN_DB_PASSWORD` to a distinct URL-safe random value in the protected `aoe.env`. Leave the password absent for a disabled login. The optional `DISCORD_WEBHOOK_URL` goes only to maintenance. Leave it blank to disable delivery.
 
@@ -10,11 +10,12 @@ Provision roles during bootstrap. When changing credentials later, stop the owne
 
 ```sh
 ops/stack owner pull admin
+# Only if initial provisioning or changed credentials require it
 ops/stack aoe run --rm --no-deps init
 ops/stack owner up -d --no-build --no-deps --pull never admin
 ```
 
-From the operator workstation run `ssh -N -L 127.0.0.1:5376:127.0.0.1:5376 user@server` with the correct SSH destination. Use a dedicated browser profile at `http://localhost:5376/login`. Steam returns to the same origin. The Compose owner overlay fixes this origin on loopback. Keep it off all proxy networks. Close the tunnel and run `ops/stack owner stop admin` when finished. To disable login, stop the owner before removing its password and rerun bootstrap. Previously established database sessions survive a role login change.
+For an image-only update with unchanged credentials, pull and verify the approved admin image, then run only the admin up command. The container has no published host port. Caddy needs the external `aoestats-owner-proxy` network and the current active AoE route. After changing the route template, run `ops/edge publish` and `ops/smoke aoe`. Verify that `/admin` leads to Steam while signed out, that unauthenticated patch and changelog requests return 403 and that signing out invalidates the session. To disable owner access stop the service, remove the owner credentials and rerun bootstrap in the maintenance window. Previously established database sessions survive a role login change.
 
 - `/admin/patches` lists new builds, accepts manual additions and lets the owner edit existing releases. Times are UTC. Unchecking **Published** hides a patch from ranked statistics and keeps the calendar record. Patch changes take effect when the maintenance worker runs. Refresh the page to check completion.
 - `/admin/changelog` publishes, edits and removes public changelog entries immediately. Write entries in Markdown. A preview above the save button uses the same renderer as the public page. Removal requires confirmation.

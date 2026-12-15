@@ -8,6 +8,7 @@ export default defineConfig(({ mode }) => {
     server: { allowedHosts: host ? [host] : [] },
     plugins: [
       sveltekit({
+        appDir: admin ? '_owner' : '_app',
         csp: {
           mode: 'nonce',
           directives: {

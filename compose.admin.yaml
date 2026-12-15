@@ -1,4 +1,4 @@
-# Optional, operator-only service. Never add to a proxy network.
+# Only the owner database, outbound Steam access and the owner proxy.
 services:
   admin:
     profiles: [admin]
@@ -6,14 +6,18 @@ services:
     build:
       context: ./frontend
       target: admin
-    networks: [operators, identity]
-    ports: ["127.0.0.1:5376:3000"]
+    restart: unless-stopped
+    networks:
+      operators:
+      identity:
+      aoestats-owner-proxy:
+        aliases: [aoestats-owner]
     environment:
       DATABASE_URL: postgresql://aoestats_admin:${ADMIN_DB_PASSWORD:?Set ADMIN_DB_PASSWORD}@postgres/aoe
       REDIS_URL: ""
       ADMIN_STEAM_ID: ${ADMIN_STEAM_ID:?Set owner Steam ID}
-      SITE_ORIGIN: http://localhost:5376
-      ORIGIN: http://localhost:5376
+      SITE_ORIGIN: https://aoestats.io
+      ORIGIN: https://aoestats.io
     read_only: true
     tmpfs: ["/tmp:size=64m,mode=1777"]
     cap_drop: [ALL]
@@ -22,3 +26,5 @@ services:
       init: {condition: service_completed_successfully}
 networks:
   identity: {}
+  aoestats-owner-proxy:
+    external: true

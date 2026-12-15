@@ -3,9 +3,9 @@
 
 import json
 import os
-from pathlib import Path
 import re
 import subprocess
+from pathlib import Path
 
 BASE = Path(__file__).resolve().parent
 CONFIG = Path(os.environ.get("STATS_CONFIG", "/etc/stats"))
@@ -20,6 +20,7 @@ def config(name):
     result = subprocess.run(
         [str(BASE / "stack"), name, "config", "--format", "json"],
         capture_output=True,
+        check=False,
     )
     require(result.returncode == 0, f"{name} Compose config failed. Inspect privately.")
     return json.loads(result.stdout)
@@ -62,7 +63,16 @@ def main():
     ]
     if env.get("ADMIN_DB_PASSWORD"):
         passwords.append(env["ADMIN_DB_PASSWORD"])
-        config("owner")
+        admin = config("owner")["services"]["admin"]
+        require(
+            not admin.get("ports")
+            and admin["environment"]["SITE_ORIGIN"] == "https://aoestats.io"
+            and admin["environment"]["ORIGIN"] == "https://aoestats.io"
+            and re.fullmatch(r"\d{17}", admin["environment"]["ADMIN_STEAM_ID"])
+            and "aoestats-owner"
+            in admin["networks"]["aoestats-owner-proxy"]["aliases"],
+            "owner origin, Steam ID and proxy isolation",
+        )
     require(
         len(passwords) == len(set(passwords))
         and all(re.fullmatch(r"[A-Za-z0-9._~-]{24,}", p) for p in passwords),

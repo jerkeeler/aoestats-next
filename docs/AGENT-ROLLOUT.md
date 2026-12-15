@@ -33,7 +33,7 @@ sh tests/live/preflight.sh
 sh ../server-caddy/test.sh
 ops/preflight
 docker volume inspect caddy_data --format '{{.Name}}'
-for net in aomstats-proxy aoestats-proxy
+for net in aomstats-proxy aoestats-proxy aoestats-owner-proxy
 do
   docker network inspect "$net" >/dev/null 2>&1 || docker network create "$net"
 done
@@ -124,7 +124,7 @@ This checks lobby freshness, ladder progress, a recently completed match, statis
 
 ## Activate and observe
 
-For initial activation only, run `ops/edge publish` immediately after readiness passes. It rechecks readiness, validates the configuration and reloads the shared Caddy proxy. On reload failure the command restores the previous route file. Confirm the route is active and switch the DNS or CDN traffic target as planned. Routine AoE releases leave this route in place.
+For initial activation or a reviewed route template update, run `ops/edge publish` immediately after readiness passes. If the owner role is enabled, start the owner image before publication. For an existing Caddy instance joining the new network, connect it once with `docker network connect aoestats-owner-proxy server-caddy-caddy-1` when missing. It rechecks readiness, validates the configuration and reloads the shared Caddy proxy. On reload failure the command restores the previous route file. Confirm the route is active and switch the DNS or CDN traffic target as planned. Routine AoE releases leave this route in place.
 
 Run `ops/smoke aoe` immediately after activation or an update. Check both sites externally, including TLS and the www redirect. Confirm statistics, downloads when available, the next scheduled sweep and session renewal for both titles. Record UTC times, image digests, revision set, aggregate health and outstanding checks without credentials. Recheck at 24 hours and after the first weekly export.
 

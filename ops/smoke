@@ -19,8 +19,16 @@ probe aoestats.io / 200
 probe aoestats.io /api/stats 200
 probe aoestats.io /insights 200
 probe aoestats.io /backups 200
-probe aoestats.io /admin 404
-probe aoestats.io /login 404
+probe aoestats.io /api/admin 404
+owner=$(ops/stack aoe exec -T postgres psql -XAt -v ON_ERROR_STOP=1 -U postgres -d aoe -c \
+    "select rolcanlogin from pg_roles where rolname='aoestats_admin'")
+if [ "$owner" = t ]; then
+    probe aoestats.io /admin 302
+    probe aoestats.io /login 302
+    probe aoestats.io /admin/patches 403
+    probe aoestats.io /admin/changelog 403
+    probe aoestats.io /login/callback 403
+fi
 redirect=$(curl -sS --noproxy '*' --max-time 12 --resolve www.aoestats.io:443:127.0.0.1 -o /dev/null -w '%{http_code} %{redirect_url}' 'https://www.aoestats.io/civs?min=900')
 test "$redirect" = '301 https://aoestats.io/civs?min=900'
 echo 'PASS both origins, route isolation, lobby health and redirect'

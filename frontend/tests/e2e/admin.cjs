@@ -57,8 +57,13 @@ async function run() {
     await new Promise((resolve) => readerServer.listen(0, '127.0.0.1', resolve));
     const readerURL = 'http://localhost:' + readerServer.address().port;
     const request = (path, options = {}) => realFetch(origin + path, { redirect: 'manual', ...options });
+    for (const cookie of ['', 'aoe_session=' + '0'.repeat(64)]) {
+      const entry = await request('/admin', { headers: { cookie } });
+      assert.equal(entry.status, 302);
+      assert.equal(entry.headers.get('location'), '/login');
+    }
+    assert.equal((await request('/admin', { method: 'POST', headers: { origin } })).status, 403);
     for (const path of [
-      '/admin',
       '/admin/patches',
       '/admin/changelog',
       '/admin/patches/__data.json',
@@ -112,6 +117,9 @@ async function run() {
     assert.deepEqual((await db.query('select steam_id from users')).rows, [{ steam_id: owner }]);
     const session = signedIn.headers.get('set-cookie').match(/aoe_session=([a-f0-9]+)/)[1];
     const headers = { cookie: 'aoe_session=' + session, origin };
+    const entry = await request('/admin', { headers });
+    assert.equal(entry.status, 302);
+    assert.equal(entry.headers.get('location'), '/admin/patches');
     assert.equal((await request('/admin/patches', { headers })).status, 200);
     assert.equal(
       (
@@ -139,6 +147,9 @@ async function run() {
       assert.match(await page.title(), /Patch review/);
       assert.match(await page.locator('meta[name=description]').getAttribute('content'), /patches/);
       assert.match(r.headers()['x-robots-tag'], /noindex/);
+      assert.match(r.headers()['cache-control'], /no-store/);
+      assert(await page.locator('link[href*="/_owner/"]').count());
+      assert.equal(await page.locator('link[href*="/_app/"]').count(), 0);
       await page.getByText('Add a patch manually').click();
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       if (process.env.SCREEN_DIR)
@@ -220,6 +231,11 @@ async function run() {
     await request('/admin/logout', { method: 'POST', headers });
     assert.equal((await request('/admin/patches', { headers })).status, 403);
     assert.equal((await signIn()).status, 403);
+    const peer = { 'x-owner-peer': 'fixture' };
+    for (let i = 0; i < 30; i++) assert.equal((await request('/login', { headers: peer })).status, 302);
+    assert.equal((await request('/login', { headers: peer })).status, 429);
+    assert.equal((await request('/login/callback', { headers: peer })).status, 429);
+    assert.equal((await request('/login')).status, 302);
     console.log(
       'Admin guard, Steam verification, session, approval, manual add, patch editing, changelog CRUD, logout and responsive layouts passed',
     );

@@ -130,7 +130,7 @@ age2_stack ps
 
 ### Serve through server-caddy
 
-Use the [agent runbook](docs/AGENT-ROLLOUT.md) for the server. The production wrapper adds the private provider overlay and `compose.caddy.yaml`, removing all three host bindings. Only web joins the external proxy network. After following the release setup use `age2_stack() { ops/stack aoe "$@"; }` for the maintenance commands below. The health endpoint reports database readiness. The separate `ops/ready` gate checks ingestion and public results.
+Use the [agent runbook](docs/AGENT-ROLLOUT.md) for the server. The production wrapper adds the private provider overlay and `compose.caddy.yaml`, removing all three host bindings. Web and the optional owner container use separate external proxy networks. Caddy routes [administration](PATCHES.md) to the owner container. After following the release setup use `age2_stack() { ops/stack aoe "$@"; }` for the maintenance commands below. The health endpoint reports database readiness. The separate `ops/ready` gate checks ingestion and public results.
 
 ### Weekly Parquet downloads
 
