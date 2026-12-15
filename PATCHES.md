@@ -21,6 +21,8 @@ From the operator workstation run `ssh -N -L 127.0.0.1:5376:127.0.0.1:5376 user@
 
 ## Setup and operation
 
+On first install, [Compose bootstrap](backend/scripts/setup/bootstrap.py) publishes [Update 188329](https://www.ageofempires.com/news/age-of-empires-ii-definitive-edition-update-188329/) before collection starts. It seeds only when both `patch` and `game` are empty. The release boundary uses the official news timestamp, 2026-10-27 17:04:41 UTC. The saved calendar and ranked histories identify Relic game mod `1824`. The verified lobby request uses `appBinaryChecksum=188329` and `dataChecksum=0`. The provider supplies `versionFlags` separately. Recheck the release and request settings before a later fresh install.
+
 Run the Compose init service on upgrade to create the tables and grant public view access and separate operator and worker privileges. For standalone development, run `uv run python -m aoestats.db.schema` from `backend` with the maintenance database URL. Use the normal Celery Beat and maintenance services or run `uv run --env-file ../.env python -m scripts.patch_watch` with `DATABASE_URL` set for a standalone collector. The optional command `uv run --env-file ../.env python -m aoestats.integrations.discord` sends a real test message.
 
 1. Every minute, the maintenance worker checks ranked games from the last 24 hours for unrecognized game mod IDs since the latest patch. It keeps one pending review per build and records the earliest observed game time. Older, custom and tournament games do not trigger alerts.

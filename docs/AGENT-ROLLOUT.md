@@ -93,6 +93,8 @@ Check the existing AoM deployment's health, current lobby observations after tok
 
 Start here for later AoE releases after the build gate. Existing Caddy, AoM and the token server stay running. From the AoE checkout, verify the exact approved SHA, sibling provider revision, backup and host settings. No historical import is part of this operation.
 
+For the first deployment, confirm the DNS, CDN, certificate and rollback plan and authority to move traffic before starting the stack. Prepare to switch traffic in this same deployment window.
+
 ```sh
 test "$RELEASE" = "$(git rev-parse HEAD)"
 python3 ops/check_topology.py --siblings
@@ -112,18 +114,18 @@ ops/stack aoe ps -a
 ops/stack aoe exec -T maintenance /app/.venv/bin/python -m aoestats.integrations.relic.provider
 ```
 
-Expect init to exit zero, one Beat scheduler and the remaining services to stay running. On first install an initial sweep can be queued with `ops/stack aoe exec -T maintenance /app/.venv/bin/python -c 'from aoestats.workers.jobs import sweep; sweep.delay()'`. Check patch assignment privately. Wait for real games and a completed sweep. Never seed production with fixtures.
+Expect init to exit zero, one Beat scheduler and the remaining services to stay running. On first install, queue the initial sweep immediately with `ops/stack aoe exec -T maintenance /app/.venv/bin/python -c 'from aoestats.workers.jobs import sweep; sweep.delay()'` unless one is already queued or running. Confirm real games are assigned to the expected patch. Never seed production with fixtures.
 
 ```sh
 ops/ready
 ```
 
-This checks lobby freshness, ladder progress, a recently completed match, statistics refresh, overdue work, public responses, private-path denial and Caddy upstream access. During quiet periods wait for real activity. Updates recreate changed services in place and can briefly interrupt requests. The first deployment remains private until route activation.
+This checks lobby freshness, ladder progress, a recently completed match, statistics refresh, overdue work, public responses, private-path denial and Caddy upstream access. On a fresh database, the first real results can take time. Keep the current traffic target until these checks pass, then proceed directly to activation. Updates recreate changed services in place and can briefly interrupt requests.
 
 ## Activate and observe
 
-For initial activation only, confirm the DNS, CDN, certificate and rollback plan, both token renewals and the authority to move traffic. Run `ops/edge publish` to check readiness, validate and reload the route. On reload failure the command restores the previous route file. Confirm actual running state independently. Routine AoE releases leave this route in place.
+For initial activation only, run `ops/edge publish` immediately after readiness passes. It rechecks readiness, validates the configuration and reloads the shared Caddy proxy. On reload failure the command restores the previous route file. Confirm the route is active and switch the DNS or CDN traffic target as planned. Routine AoE releases leave this route in place.
 
-Run `ops/smoke aoe` after activation or an update. Check both origins externally, including TLS and the www redirect. Confirm statistics, downloads when available and the next sweep. Record UTC times, image digests, revision set, aggregate health and outstanding checks without credentials. Recheck at 24 hours and after the first weekly export.
+Run `ops/smoke aoe` immediately after activation or an update. Check both sites externally, including TLS and the www redirect. Confirm statistics, downloads when available, the next scheduled sweep and session renewal for both titles. Record UTC times, image digests, revision set, aggregate health and outstanding checks without credentials. Recheck at 24 hours and after the first weekly export.
 
 For failed initial activation restore prior traffic, drain and run `ops/edge withdraw` and `ops/smoke caddy`. For exposure withdraw immediately. For a failed update, repeat step 4 with the previous compatible checkout, image SHA and private codec revision. Keep volumes. Escalate any destructive restore decision to the operator.

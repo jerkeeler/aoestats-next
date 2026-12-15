@@ -1,6 +1,6 @@
 # Single-server rollout for operators
 
-**15 December 2026 · Rehearsal plan.** The two sites share Caddy and one Relic token service. They have separate release processes, databases and queues. Leave the old AoE site serving while the new database collects forward. Historical migration is a separate project.
+**15 December 2026 · Production plan.** The two sites share Caddy and one Relic token service. They have separate release processes, databases and queues. Deploy AoE Stats Next and move public traffic in the same window. The new database collects forward. Historical migration is a separate project.
 
 ![Production design](architecture.png)
 
@@ -35,11 +35,11 @@ There is no push-triggered server deployment. The AoE workflow needs no Steam cr
 1. **Shared Caddy.** Verify the existing AoM frontend through its proxy network alias before releasing the old proxy's ports. Keep the AoE route inactive. Validate TLS, public paths and private-path denials. Roll back by stopping the new proxy and restarting the retained proxy with its previous configuration.
 2. **Shared token server.** Stop all former writers before authenticating. Start the single producer and check both files for fresh publication and rotation. Each consumer mounts only its game's volume read-only. Never attach both games to the same named volume. If either ticket fails, investigate the account's access before proceeding. Stop the shared producer before restoring a previous writer.
 3. **AoMStats.** Use the established deployment script for the release with the Caddy alias and Athens token reader. Verify incoming lobbies after renewal, queue activity, ordinary login, downloads and replays. Use the application's existing rollback procedure with a compatible version. Avoid reintroducing a bundled proxy or second Steam login.
-4. **AoE Stats Next.** Pull the tested release, start privately and wait for real games, a full sweep, valid patch assignment and successful renewal. Verify both sites before switching traffic. The owner build stays off by default. Coordinate DNS and TLS with the operator before activating the route.
+4. **AoE Stats Next.** Prepare DNS, CDN, TLS and the previous traffic target for rollback before starting. Launch the tested release and queue the initial ladder sweep. As soon as patch assignment and readiness checks pass, activate the AoE route on the running Caddy proxy and move public traffic. Verify both sites immediately. There is no separate private collection period. The owner build stays off by default.
 
 ## Observe and recover
 
-Observe at least one 15-minute sweep and one real session renewal for both titles. Check both sites again after 24 hours and after the first Sunday export. Investigate a scan older than 90 seconds, overdue work beyond five minutes, increasing failures, repeated login rejection, low disk headroom or a latency regression. A shared Steam outage affects both collectors. Each game retries its own upstream failures independently.
+After traffic moves, observe at least one scheduled 15-minute sweep and one real session renewal for both titles. Check both sites again after 24 hours and after the first Sunday export. Investigate a scan older than 90 seconds, overdue work beyond five minutes, increasing failures, repeated login rejection, low disk headroom or a latency regression. A shared Steam outage affects both collectors. Each game retries its own upstream failures independently.
 
 During a failed AoE cutover, restore the previous traffic target, allow DNS to drain and withdraw the new route. Withdraw immediately for an access-control incident. Preserve database, broker and weekly volumes for investigation. For an application rollback select the previous published SHA, matching Compose and codec revisions and confirm schema compatibility. A private database backup is needed for data recovery. Weekly public exports cover only selected columns.
 

@@ -33,7 +33,8 @@ stack exec -T maintenance /app/.venv/bin/python -c 'from aoestats.workers.jobs i
 for _ in $(seq 1 45); do
     if [ "$(stack exec -T postgres psql -U postgres -d aoe -Atc "
         select count(*)=1 and bool_and(id=777001 and attempts=2 and state='done')
-        and (select count(*) from game)=1
+        and (select count(*)=1 and bool_and(patch=188329) from game)
+        and (select count(*)=1 and bool_and(number=188329 and published) from published.patch)
         and (select count(*) from poll_page)=8 from live_match")" = t ]; then
         if [ "$(stack exec -T redis redis-cli --raw get aoe:match-count:aoe)" != 1 ]; then
             sleep 1

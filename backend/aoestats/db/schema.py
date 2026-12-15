@@ -2,6 +2,7 @@ from pathlib import Path
 
 from sqlalchemy.dialects.postgresql import insert
 
+from aoestats.db import ranked
 from aoestats.db.connection import engine
 from aoestats.db.models import catalog, meta
 from aoestats.db.summary import setup
@@ -45,6 +46,7 @@ def init(c):
           description=coalesce(to_jsonb(m)->>'description','')
           from legacy.web_patch m where p.number=m.number""")
     setup(c)
+    ranked.install(c)
     c.exec_driver_sql((Path(__file__).with_name("admin.sql")).read_text())
     c.exec_driver_sql((Path(__file__).with_name("live.sql")).read_text())
     labels = catalog_labels()

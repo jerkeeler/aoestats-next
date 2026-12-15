@@ -28,6 +28,10 @@ def send(self, request, **kwargs):
     elif path.endswith("/getMatchHistory"):
         assert request.url.params["matchIDs"] == "[777001]"
         match = json.loads(Path(__file__).with_name("sample.json").read_text())
+        # Exercise first-install patch assignment without changing the shared sample.
+        match.update(
+            gamemod_id=1824, startgametime=1793491200, completiontime=1793493039
+        )
         match["matchhistoryreportresults"].append(
             {"profile_id": 7002, "civilization_id": 555, "teamid": 1, "resulttype": 0}
         )

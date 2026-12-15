@@ -56,6 +56,8 @@ def test_web_views_only(provisioned):
     run("set local search_path=published")
     assert run("select number from patch").scalars().all() == [1234]
     assert run("select distinct patch from elo_stats").scalars().all() == [1234]
+    assert run("select patch from ranked_block").scalars().all() == [1234]
+    assert run("select ranked_modes from stats_state").scalar() == ["random_map"]
     assert run("select distinct patch from matchup_stats").scalars().all() == [1234]
     assert run("select id from game order by id").scalars().all() == ["a", "c"]
     assert run("select distinct game from seat order by game").scalars().all() == [
@@ -75,6 +77,7 @@ def test_web_views_only(provisioned):
         "patch_suggestion",
         "inbox",
         "live_match",
+        "ranked_block",
         "poll_cursor",
         "seat",
         "game",

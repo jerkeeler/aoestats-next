@@ -13,6 +13,18 @@ from aoestats.db.summary import refresh
 ACCESS = Path(__file__).resolve().parents[2] / "aoestats/db/access.sql"
 
 
+def seed_initial_patch(c):
+    """Start forward collection with a reviewed release, preserving existing calendars."""
+    c.exec_driver_sql("""
+        insert into patch (number, released, started_at, published, url, description,
+                           gamemod_id, app_binary_checksum, data_checksum)
+        select 188329, date '2026-10-27', timestamptz '2026-10-27 17:04:41+00', true,
+               'https://www.ageofempires.com/news/age-of-empires-ii-definitive-edition-update-188329/',
+               'Age of Empires II: Definitive Edition – Update 188329', 1824, 188329, 0
+        where not exists (select from patch) and not exists (select from game)
+    """)
+
+
 def provision(c):
     roles = {
         "aoestats_web": os.environ["WEB_DB_PASSWORD"],
@@ -74,6 +86,9 @@ def provision(c):
 
 if __name__ == "__main__":
     with engine().begin() as conn:
+        # Acquire the calendar lock before schema setup takes the summary lock.
+        conn.exec_driver_sql("select pg_advisory_xact_lock(491725)")
         init(conn)
+        seed_initial_patch(conn)
         refresh(conn)
         provision(conn)

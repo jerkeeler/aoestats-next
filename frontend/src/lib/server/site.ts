@@ -3,7 +3,7 @@ import { cached } from './cache';
 import { mapCatalog } from './stats';
 
 type Release = { number: string; released: string; published: boolean; description: string; url: string };
-type State = { version: string; game_count?: number; updated_at?: string };
+type State = { version: string; blocks?: boolean; game_count?: number; updated_at?: string };
 const art = Object.keys(import.meta.glob('/static/maps/*.webp', { query: '?url' })).map((path) =>
   path.split('/').pop()!.slice(0, -5),
 );
@@ -19,7 +19,12 @@ function official(value: string) {
   return '';
 }
 async function loadSite() {
-  const state: State = (await db.query('select version,game_count,updated_at from stats_state')).rows[0] ?? {};
+  const state: State =
+    (
+      await db.query(
+        "select version,game_count,updated_at,to_jsonb(s)->'ranked_modes' is not null as blocks from stats_state s",
+      )
+    ).rows[0] ?? {};
   const [calendar, totals, index] = await Promise.all([
     db.query<Release>(`select number::text, released::text, published,
       coalesce(p.description,'') description, coalesce(p.url,'') url
@@ -29,9 +34,9 @@ async function loadSite() {
       : Number(state.game_count),
     cached(state.version, ['site-directory-v1'], async () => {
       const [maps, civs] = await Promise.all([
-        mapCatalog(state.version),
+        mapCatalog(state.version, !!state.blocks),
         db.query<{ name: string }>(`select distinct coalesce(c.slug,'unknown-'||s.name) name
-        from (select distinct name from elo_stats where kind='civs') s left join catalog c on c.id=s.name order by name`),
+        from (${state.blocks ? 'select distinct unnest(civs) name from ranked_block' : "select distinct name from elo_stats where kind='civs'"}) s left join catalog c on c.id=s.name order by name`),
       ]);
       return { maps, civs: civs.rows.map((r) => r.name) };
     }),

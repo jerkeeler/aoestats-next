@@ -46,6 +46,9 @@ def test_polling_rechecks_dates_and_skips_custom(conn, monkeypatch):
             timestamp += 1
         result = collector.cycle(TestDB(), None, 1)
         assert result["added"] == int(i == 0)
+    assert conn.exec_driver_sql("select ranked_modes from stats_state").scalar() == [
+        "random_map"
+    ]
     assert history_requests == ["[7002]", "[7002]"]
     # Every sweep reconciles, plus one publish after the new game's rollup.
     assert published == [0, 1, 1, 1]

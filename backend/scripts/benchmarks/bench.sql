@@ -9,8 +9,10 @@ select i::text id,case when i<=12219850 then 'random_map' else 'team_random_map'
 1+floor(random()*10)::int patch, (300+random()*6000)::float8 seconds,
 round((random()+random()+random())*1400)/2 elo,
 'map_'||floor(random()*12)::int map,random()<0.02 mirror,
+null::text as event,null::timestamptz as started,
 case when i<=12219850 then 2 else 4 end size
 from generate_series(1,16942040) i;
+alter table game add primary key(id);
 create unlogged table seat as select id game,'redux:'||(1+floor(random()*50)::int) civ,
 j%2=0 won,j%2 team from game cross join lateral generate_series(1,size) j;
 create index on game(mode,patch,elo);

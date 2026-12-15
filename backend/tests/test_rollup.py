@@ -65,3 +65,50 @@ def test_exact_bands(conn):
         assert conn.exec_driver_sql(
             "select opponent,pairs,wins from matchup_stats where civ='A' order by opponent"
         ).all() == [("C", 1, 1), ("D", 1, 1)]
+
+
+def test_ranked_blocks_follow_rollup_and_patch_replacement(conn):
+    from aoestats.db.ranked import GAME, SEAT
+
+    run = conn.exec_driver_sql
+    refresh(conn, full=True)
+    for i, elo in enumerate([1000, 1000.25]):
+        run(
+            """insert into game(id,mode,map,patch,mirror,seconds,size,elo)
+               values (%s,'random_map',%s,1,false,625.5,2,%s)""",
+            (str(i), f"map{i}", elo),
+        )
+        run(
+            """insert into seat(game,civ,team,won)
+               values (%s,'A',0,true),(%s,'B',2,false)""",
+            (str(i), str(i)),
+        )
+        run("insert into pending_game values (%s)", (str(i),))
+        refresh(conn)
+        row = run("select * from ranked_block").one()
+        if i == 0:
+            original = row.id
+        else:
+            assert row.id != original
+        # Publishing games doesn't rebuild the catch-up job's mode list.
+        assert run("select ranked_modes from stats_state").scalar() == []
+    assert row.maps == ["map0", "map1"]
+    offset = 0
+    for elo in [1000, 1001]:
+        rating, seconds, index, mirror, count = GAME.unpack_from(row.data, offset)
+        assert (rating, seconds, index, mirror, count) == (elo, 625.5, elo - 1000, 0, 2)
+        offset += GAME.size
+        players = []
+        for _ in range(count):
+            civ, team, won = SEAT.unpack_from(row.data, offset)
+            players.append((row.civs[civ], team, won))
+            offset += SEAT.size
+        assert {side for _, side, _ in players} == {1, 2}
+        assert {(civ, won) for civ, _, won in players} == {("A", 1), ("B", 0)}
+    assert offset == len(row.data)
+    run("update game set patch=2 where id='1'")
+    refresh(conn, affected={1, 2})
+    assert run("select patch, maps from ranked_block order by patch").all() == [
+        (1, ["map0"]),
+        (2, ["map1"]),
+    ]

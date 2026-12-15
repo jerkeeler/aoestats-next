@@ -2,6 +2,7 @@ import { markdownSource, renderChangelog, type ChangelogText } from '../changelo
 import { backups } from './backups';
 import { cached } from './cache';
 import { db } from './db';
+import { rankedReport } from './blocks';
 import { insightRows, type InsightRow } from './insights';
 import { DATABASE_URL } from '$app/env/private';
 import { error } from '@sveltejs/kit';
@@ -20,11 +21,13 @@ const minimaps = Object.keys(
 
 // One shared catalog per stats revision, independent of the current Elo, mode and patch.
 let catalog: { version: string | undefined; expires: number; names: Promise<string[]> } | undefined;
-export function mapCatalog(version: string | undefined) {
+export function mapCatalog(version: string | undefined, blocks = false) {
   if (catalog && catalog.version === version && Date.now() < catalog.expires) return catalog.names;
-  const source = version
-    ? "select distinct name from elo_stats where kind='maps'"
-    : "select distinct map as name from game where mode not in ('custom','tournament','unclassified')";
+  const source = blocks
+    ? 'select distinct unnest(maps) name from ranked_block'
+    : version
+      ? "select distinct name from elo_stats where kind='maps'"
+      : "select distinct map as name from game where mode not in ('custom','tournament','unclassified')";
   const names = cached(version, ['map-options', source], async () => {
     const result = await db.query<{ name: string }>(source);
     return result.rows.map((r) => r.name).filter(Boolean);
@@ -44,6 +47,7 @@ const fields: Record<string, string> = {
 };
 export type Pair = { name: string; opponent: string; pairs: number; wins: number; bucket: number };
 export type Row = {
+  kind?: string;
   name: string;
   games: number;
   picks: number;
@@ -56,6 +60,22 @@ export type Row = {
   movement?: Movement;
   population?: number;
 };
+// Compatibility for older schemas without the collector-maintained directory.
+let legacy: { until: number; modes: Promise<string[]> } | undefined;
+function legacyModes() {
+  if (legacy && legacy.until > Date.now()) return legacy.modes;
+  const modes = db
+    .query(
+      "select distinct mode from game where mode not in ('custom','unclassified','tournament') order by mode",
+    )
+    .then((result) => result.rows.map((r) => String(r.mode)));
+  legacy = { until: Date.now() + 900000, modes };
+  modes.catch(() => {
+    if (legacy?.modes === modes) legacy = undefined;
+  });
+  return modes;
+}
+
 export async function report(path: string, q: URLSearchParams) {
   if (!DATABASE_URL) throw new Error('Set DATABASE_URL before starting AoE Stats');
   const parts = path.split('/').filter(Boolean);
@@ -90,15 +110,15 @@ export async function report(path: string, q: URLSearchParams) {
     : [];
   const patches = calendar.map((p) => p.number);
   const history = ranked && page === 'civs' && !!detail;
-  const modes = ranked
+  const state = ranked
     ? (
-        await db.query(`with recursive modes as (
- (select mode from game order by mode limit 1)
- union all
- select (select mode from game where mode>m.mode order by mode limit 1) from modes m where m.mode is not null
- ) select mode from modes where mode not in ('custom','unclassified','tournament') order by mode`)
-      ).rows.map((r) => String(r.mode))
-    : [];
+        await db.query(
+          "select version,game_count as count,to_jsonb(s)->'ranked_modes' as modes from stats_state s",
+        )
+      ).rows[0]
+    : undefined;
+  const version: string | undefined = state?.version;
+  const modes: string[] = ranked ? (state?.modes ?? (await legacyModes())) : [];
   let warning = '';
   let f: ReturnType<typeof filters>;
   try {
@@ -111,24 +131,26 @@ export async function report(path: string, q: URLSearchParams) {
   if (!q.has('mode') && !modes.includes(f.mode)) f.mode = modes[0] || f.mode;
   if (ranked && modes.length && !modes.includes(f.mode)) error(400, 'Unknown ranked mode');
   const recent = comparisonWindow(patches, f.patch);
-  const state = ranked
-    ? (await db.query('select version,game_count as count from stats_state')).rows[0]
-    : undefined;
-  const version: string | undefined = state?.version;
   const changes =
     page === 'changelog'
-      ? (await db.query<{ released: string; changes: ChangelogText }>(
-          'select released::text,changes from news where released <= current_date order by news.released desc,id desc',
-        )).rows.map(({ released, changes }) => ({ released, html: renderChangelog(markdownSource(changes)) }))
+      ? (
+          await db.query<{ released: string; changes: ChangelogText }>(
+            'select released::text,changes from news where released <= current_date order by news.released desc,id desc',
+          )
+        ).rows.map(({ released, changes }) => ({ released, html: renderChangelog(markdownSource(changes)) }))
       : [];
   const result = {
     detailStats: null as DetailStats | null,
     demo: DATABASE_URL?.split('?')[0].endsWith('_demo'),
     mapOptions:
       ranked && (page === 'civs' || page === 'insights' || f.map)
-        ? [...new Set([...minimaps, ...(await mapCatalog(version)), ...(f.map ? [f.map] : [])])].sort(
-            (a, b) => a.localeCompare(b),
-          )
+        ? [
+            ...new Set([
+              ...minimaps,
+              ...(await mapCatalog(version, !!state?.modes)),
+              ...(f.map ? [f.map] : []),
+            ]),
+          ].sort((a, b) => a.localeCompare(b))
         : [],
     eloBands: f.cuts.length ? f.cuts : [800, 1000, 1200, 1400, 1600, 1800],
     pairs: [] as Pair[],
@@ -152,6 +174,11 @@ export async function report(path: string, q: URLSearchParams) {
     series: [] as { series: string; stage: string; map: string; winners: string; losers: string }[],
   };
   if (info || page === 'tournaments' || warning) return result;
+  if (ranked && f.patch !== 'all' && !patches.includes(f.patch)) error(400, 'Invalid patch');
+  if (state?.modes && version && state.count != null) {
+    const data = await rankedReport(version, { page, detail, f, recent, eloBands: result.eloBands });
+    if (data) return { ...result, ...data };
+  }
   const args: unknown[] = [];
   function bind(v: unknown) {
     args.push(v);
@@ -184,7 +211,6 @@ export async function report(path: string, q: URLSearchParams) {
     );
     clauses.push('(g.patch is null or exists(select from patch p where p.number=g.patch and published))');
     if (f.patch !== 'all') {
-      if (!patches.includes(f.patch)) error(400, 'Invalid patch');
       clauses.push('g.patch=' + bind(Number(f.patch)));
     }
     if (!f.mirrors) clauses.push('not mirror');

@@ -10,6 +10,7 @@ from aoestats.integrations import news
 from aoestats.integrations.relic.lobbies import snapshot
 from aoestats.matches.ingest import ingest
 from aoestats.workers import collector, jobs, lobbies
+from scripts.setup.bootstrap import seed_initial_patch
 
 from .samples import match as ranked_match
 
@@ -34,6 +35,43 @@ def match(mid, when, mod, kind=6):
         matchtype_id=kind,
     )
     return data
+
+
+def test_first_install_patch(conn):
+    run = conn.exec_driver_sql
+    seed_initial_patch(conn)
+    start = datetime(2026, 10, 27, 17, 4, 41, tzinfo=UTC)
+    row = run("select * from patch").one()
+    assert row.number == 188329 and row.published and not row.auto_publish
+    assert row.released == start.date() and row.started_at == start
+    assert (
+        row.url
+        == "https://www.ageofempires.com/news/age-of-empires-ii-definitive-edition-update-188329/"
+    )
+    assert row.gamemod_id == 1824
+    assert lobbies.checksums(conn) == (188329, 0)
+    before = start - timedelta(seconds=1)
+    assert patches.resolve_patch(conn, before, None) is None
+    assert patches.resolve_patch(conn, before, 1824) == 188329
+    assert patches.resolve_patch(conn, start, None) == 188329
+    assert ingest(conn, match(1, start, 1824)) == "added"
+    assert run("select patch from game").scalar_one() == 188329
+    assert patch_review.detect(conn) == 0
+
+
+def test_seed_preserves_existing_calendar_and_games(conn):
+    run = conn.exec_driver_sql
+    seed_initial_patch(conn)
+    run("update patch set published=false, data_checksum=123")
+    seed_initial_patch(conn)
+    assert run("select published,data_checksum from patch").one() == (False, 123)
+    run("update patch set number=12345, gamemod_id=null")
+    seed_initial_patch(conn)
+    assert run("select number from patch").scalar_one() == 12345
+    run("delete from patch")
+    assert ingest(conn, ranked_match()) == "added"
+    seed_initial_patch(conn)
+    assert run("select count(*) from patch").scalar_one() == 0
 
 
 def test_news_feed_filtered_paged():

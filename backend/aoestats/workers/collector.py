@@ -11,6 +11,7 @@ import sqlalchemy as sa
 
 from aoestats.db.connection import engine
 from aoestats.db.models import raw
+from aoestats.db.ranked import refresh_modes
 from aoestats.db.schema import init
 from aoestats.db.summary import refresh
 from aoestats.integrations.relic import client as relic
@@ -129,6 +130,9 @@ def cycle(db, client, pages):
             counts["profiles"] += len(changed)
             if next_start == 1:
                 break
+    with db.begin() as c:
+        if c.exec_driver_sql("select to_regclass('ranked_block')").scalar():
+            refresh_modes(c)
     return counts
 
 
