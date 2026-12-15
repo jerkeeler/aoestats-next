@@ -1,0 +1,26 @@
+#!/bin/sh
+# AoE-only Compose projects and the shared proxy. Other applications deploy separately.
+set -eu
+cd "$(dirname "$0")/.."
+root=$(dirname "$PWD")
+secrets=${STATS_CONFIG:-/etc/stats}
+case "$secrets" in /*) ;; *) echo 'STATS_CONFIG must be absolute' >&2; exit 2;; esac
+unset COMPOSE_FILE COMPOSE_PROFILES COMPOSE_PROJECT_NAME
+stack=${1:?Expected caddy, aoe or owner}
+shift
+case "$stack" in
+  caddy)
+    cd "$root/server-caddy"
+    exec docker compose --env-file "$secrets/caddy.env" -p server-caddy -f compose.yaml "$@";;
+  aoe|owner)
+    : "${RELEASE:?Set RELEASE to the full published AoE commit SHA}"
+    case "$RELEASE" in *[!0-9a-f]*) echo 'Invalid commit SHA' >&2; exit 2;; esac
+    if [ "${#RELEASE}" != 40 ]; then echo 'Expected a full commit SHA' >&2; exit 2; fi
+    export AOE_IMAGE_BASE=ghcr.io/jerkeeler/aoestats-next AOE_RELEASE="sha-$RELEASE"
+    export MATCH_CODEC_SRC="$root/relic-match-codec/src"
+    if [ "$stack" = owner ]; then set -- -f compose.admin.yaml --profile admin "$@"; fi
+    exec docker compose --env-file "$secrets/aoe.env" -p aoestats-next-prod \
+      -f compose.yaml -f compose.live.yaml -f "$root/relic-match-codec/deploy/compose.provider.yaml" \
+      -f compose.caddy.yaml --profile live "$@";;
+  *) echo "Unknown stack" >&2; exit 2;;
+esac

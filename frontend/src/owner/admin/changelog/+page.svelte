@@ -13,7 +13,7 @@
       <div class="eyebrow">Administration</div>
       <h1>Changelog</h1>
     </div>
-    <a href="/changelog">View public changelog ↗</a>
+    <a href="https://aoestats.io/changelog" rel="noreferrer">View public changelog ↗</a>
   </div>
   {#if form}<p class="notice" role="status">{form.message}</p>{/if}
   <section class="panel">

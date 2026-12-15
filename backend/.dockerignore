@@ -10,3 +10,7 @@
 **/aoestats_provider.py
 **/aoestats_provider/**
 **/private/**
+**/relic_match_codec/**
+**/athens_provider/**
+**/tokens/**
+**/relic_fields/**

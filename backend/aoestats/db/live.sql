@@ -21,3 +21,9 @@ create table if not exists live_match (
 create index if not exists live_due on live_match(due,id) where state='pending';
 create index if not exists live_active on live_match(id) where state='live';
 create index if not exists live_terminal on live_match(missing_at) where state in ('done','ignored','failed');
+
+create table if not exists poll_cursor(
+    ladder int, profile bigint, changed bigint, checked timestamptz default now(),
+    primary key(ladder,profile)
+);
+create table if not exists poll_page(ladder int primary key,start_at int);

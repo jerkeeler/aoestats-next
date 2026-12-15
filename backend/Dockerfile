@@ -6,4 +6,6 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev
 COPY aoestats/ aoestats/
 COPY scripts/ scripts/
+ENV PYTHONDONTWRITEBYTECODE=1
+USER 10001:10001
 CMD ["/app/.venv/bin/python","-m","aoestats.workers.collector"]

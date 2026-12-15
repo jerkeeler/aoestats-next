@@ -1,4 +1,4 @@
-// Run after npm run build, with DATABASE_URL pointing at a dedicated *_test DB.
+// Run after npm run build and npm run build:admin, with DATABASE_URL pointing at a dedicated *_test DB.
 const assert = require('node:assert/strict');
 const { createServer } = require('node:http');
 const { readFileSync } = require('node:fs');
@@ -13,14 +13,14 @@ async function run() {
   const db = new Client({ connectionString: dbURL.toString() });
   await db.connect();
   await db.query('create schema ' + schema);
-  let browser, server;
+  let browser, server, readerServer;
   try {
     await db.query('set search_path to ' + schema);
     await db.query(readFileSync('../backend/aoestats/db/admin.sql', 'utf8'));
     await db.query(`
       create table patch(number integer, started_at timestamptz,released date,published boolean,
                          gamemod_id integer,url text,description text,app_binary_checksum bigint,data_checksum bigint);
-      create table stats_state(version text,game_count integer);
+      create table stats_state(version text,game_count integer,updated_at timestamptz);
       insert into stats_state values('test',0);
       create table elo_stats(kind text,name text);
       create table catalog(id text,slug text);
@@ -51,8 +51,11 @@ async function run() {
       assert.equal(opts.body.get('openid.mode'), 'check_authentication');
       return new Response('is_valid:' + verified + '\n');
     };
-    const { handler } = await import('../../build/handler.js');
+    const { handler } = await import('../../build/admin/handler.js');
     server.on('request', handler);
+    readerServer = createServer((await import('../../build/public/handler.js')).handler);
+    await new Promise((resolve) => readerServer.listen(0, '127.0.0.1', resolve));
+    const readerURL = 'http://localhost:' + readerServer.address().port;
     const request = (path, options = {}) => realFetch(origin + path, { redirect: 'manual', ...options });
     for (const path of [
       '/admin',
@@ -176,7 +179,7 @@ async function run() {
     await preview.locator('strong').waitFor();
     const reader = await browser.newPage();
     reader.setDefaultTimeout(6000);
-    await reader.goto(origin + '/changelog');
+    await reader.goto(readerURL + '/changelog');
     const published = reader.locator('.changelog-body');
     assert.deepEqual(await markup(published), expected);
     assert.equal(await published.locator('a').getAttribute('href'), '/maps');
@@ -217,6 +220,7 @@ async function run() {
   } finally {
     await browser?.close();
     server?.close();
+    readerServer?.close();
     await db.query('drop schema ' + schema + ' cascade');
     await db.end();
   }

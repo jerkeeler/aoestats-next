@@ -1,5 +1,7 @@
 # Only for a separate, empty Compose project. Deny outbound traffic.
 networks:
+  preview:
+    internal: true
   default:
     internal: true
 x-fixture: &fixture

@@ -1,14 +1,19 @@
-# Server deployment only. Keep local Compose independent of the shared proxy.
+# Production only. Caddy is the only publicly reachable process.
 services:
+  postgres:
+    ports: !reset []
+  redis:
+    ports: !reset []
   web:
     ports: !reset []
     environment:
+      SITE_ORIGIN: https://aoestats.io
       ORIGIN: https://aoestats.io
-    networks:
-      default:
+    networks: !override
+      readers:
+      cache:
       aoestats-proxy:
         aliases: [aoestats-web]
-
 networks:
   aoestats-proxy:
     external: true

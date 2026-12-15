@@ -1,0 +1,33 @@
+#!/bin/sh
+# Change only the AoE virtual hosts. Caddy keeps the previous config on reload failure.
+set -eu
+cd "$(dirname "$0")/.."
+dir=../server-caddy/config
+file="$dir/active/aoestats.caddy"
+case "${1:-}" in
+    publish) ops/ready ;;
+    withdraw) ;;
+    *) echo 'Expected publish or withdraw' >&2; exit 2;;
+esac
+mkdir "$dir/.activation-lock" || { echo 'Another route change is in progress' >&2; exit 1; }
+temp="$dir/.activation-lock"
+cleanup() {
+    rm -f "$temp/previous" "$temp/next"
+    rmdir "$temp"
+}
+trap cleanup EXIT
+if [ -e "$file" ]; then cp "$file" "$temp/previous"; fi
+if [ "$1" = publish ]; then
+    cp "$dir/aoestats.route" "$temp/next"
+    mv "$temp/next" "$file"
+else
+    rm -f "$file"
+fi
+if ops/stack caddy exec -T caddy caddy validate --config /etc/caddy/Caddyfile &&
+   ops/stack caddy exec -T caddy caddy reload --config /etc/caddy/Caddyfile; then
+    echo "Caddy accepted $1"
+else
+    if [ -e "$temp/previous" ]; then mv "$temp/previous" "$file"; else rm -f "$file"; fi
+    echo 'Route update failed. Disk state restored. Verify running configuration.' >&2
+    exit 1
+fi

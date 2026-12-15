@@ -112,13 +112,13 @@ export async function report(path: string, q: URLSearchParams) {
   if (ranked && modes.length && !modes.includes(f.mode)) error(400, 'Unknown ranked mode');
   const recent = comparisonWindow(patches, f.patch);
   const state = ranked
-    ? (await db.query("select version, to_jsonb(s)->>'game_count' as count from stats_state s")).rows[0]
+    ? (await db.query('select version,game_count as count from stats_state')).rows[0]
     : undefined;
   const version: string | undefined = state?.version;
   const changes =
     page === 'changelog'
       ? (await db.query<{ released: string; changes: ChangelogText }>(
-          'select released::text,changes from news order by news.released desc,id desc',
+          'select released::text,changes from news where released <= current_date order by news.released desc,id desc',
         )).rows.map(({ released, changes }) => ({ released, html: renderChangelog(markdownSource(changes)) }))
       : [];
   const result = {
@@ -211,7 +211,7 @@ export async function report(path: string, q: URLSearchParams) {
   if (slug) {
     result.series = (
       await db.query(
-        `select series,stage,map,string_agg(participant,', ' order by participant) filter(where won) winners,string_agg(participant,', ' order by participant) filter(where not won) losers from game g join seat s on s.game=g.id where ${where} ${detail ? 'and g.id in (select s.game from seat s left join catalog c on c.id=s.civ where ' + (page === 'civs' ? civ : page === 'players' ? 'participant' : 'g.map') + '=' + bind(detail) + ')' : ''} group by g.id order by started desc,g.id`,
+        `select series,stage,map,string_agg(participant,', ' order by participant) filter(where won) winners,string_agg(participant,', ' order by participant) filter(where not won) losers from game g join seat s on s.game=g.id where ${where} ${detail ? 'and g.id in (select s.game from seat s left join catalog c on c.id=s.civ where ' + (page === 'civs' ? civ : page === 'players' ? 'participant' : 'g.map') + '=' + bind(detail) + ')' : ''} group by g.id,series,stage,map,started order by started desc,g.id`,
         args,
       )
     ).rows;

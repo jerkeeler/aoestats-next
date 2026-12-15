@@ -276,6 +276,9 @@ players_schema = pa.schema(
 def dump(c, folder, start=None, end=None, *, public=False):
     folder.mkdir(mode=0o700, parents=True, exist_ok=False)
     where = "g.mode=any(%s) and g.id like 'r:%%'"
+    if public:
+        where += """ and g.event is null and (g.patch is null or exists(
+            select from patch p where p.number=g.patch and p.published))"""
     args = [list(set(modes.values()))]
     for sign, value in [(">=", start), ("<", end)]:
         if value:
@@ -296,10 +299,39 @@ def dump(c, folder, start=None, end=None, *, public=False):
         if public:
             # Keep recovery-only fields out of the public query and its schema.
             if name == MATCH:
-                schema = pa.schema(list(matches_schema)[:11])
+                schema = pa.schema(
+                    [
+                        matches_schema.field(k)
+                        for k in (
+                            "game_id",
+                            "leaderboard",
+                            "patch",
+                            "started_timestamp",
+                            "duration",
+                            "duration_seconds",
+                            "avg_elo",
+                            "map",
+                            "mirror",
+                            "num_players",
+                            "replay_enhanced",
+                        )
+                    ]
+                )
                 sql = "select substr(g.id,3),g.mode,g.patch,g.started,g.seconds*interval '1 second',g.seconds,g.elo,g.map,g.mirror,g.size,g.replay_enhanced from game g"
             else:
-                schema = pa.schema(list(players_schema)[:6])
+                schema = pa.schema(
+                    [
+                        players_schema.field(k)
+                        for k in (
+                            "game_id",
+                            "civ_key",
+                            "civ",
+                            "team",
+                            "winner",
+                            "old_rating",
+                        )
+                    ]
+                )
                 sql = "select substr(g.id,3),s.civ,c.slug,s.team,s.won,s.rating from game g join seat s on s.game=g.id left join catalog c on s.civ=c.id"
         with (
             pq.ParquetWriter(folder / name, schema, compression="zstd") as writer,

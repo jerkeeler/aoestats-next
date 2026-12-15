@@ -65,6 +65,8 @@ const url = process.env.DEMO_URL || 'http://127.0.0.1:5374';
       await p.getByText('No matching civilizations or maps.').waitFor();
       await search.fill('arabia');
       await search.press('ArrowDown');
+      await search.press('ArrowUp');
+      assert.equal(await search.getAttribute('aria-activedescendant'), 'jump-0');
       await search.press('Enter');
       await p.waitForURL('**/maps/arabia?*');
       expectSelection();

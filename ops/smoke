@@ -1,0 +1,26 @@
+#!/bin/sh
+# Read-only origin checks, with the production Host and TLS name.
+set -eu
+cd "$(dirname "$0")/.."
+probe() {
+    code=$(curl -sS --noproxy '*' --max-time 12 --resolve "$1:443:127.0.0.1" -o /dev/null -w '%{http_code}' "https://$1$2")
+    if [ "$code" != "$3" ]; then echo "STOP $1$2 returned $code" >&2; exit 1; fi
+}
+case "${1:-}" in
+    caddy|aoe) ;;
+    *) echo 'Expected caddy or aoe' >&2; exit 2;;
+esac
+probe aomstats.io /api/healthcheck 200
+probe aomstats.io / 200
+if [ "$1" = caddy ]; then exit 0; fi
+ops/stack aoe exec -T lobby /app/.venv/bin/python -m aoestats.workers.lobbies --health
+probe aoestats.io /api/healthcheck 200
+probe aoestats.io / 200
+probe aoestats.io /api/stats 200
+probe aoestats.io /insights 200
+probe aoestats.io /backups 200
+probe aoestats.io /admin 404
+probe aoestats.io /login 404
+redirect=$(curl -sS --noproxy '*' --max-time 12 --resolve www.aoestats.io:443:127.0.0.1 -o /dev/null -w '%{http_code} %{redirect_url}' 'https://www.aoestats.io/civs?min=900')
+test "$redirect" = '301 https://aoestats.io/civs?min=900'
+echo 'PASS both origins, route isolation, lobby health and redirect'

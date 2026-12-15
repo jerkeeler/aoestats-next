@@ -1,0 +1,25 @@
+#!/bin/sh
+# The web health endpoint alone does not establish successful ingestion.
+set -eu
+cd "$(dirname "$0")/.."
+ops/stack aoe exec -T lobby /app/.venv/bin/python -m aoestats.workers.lobbies --health
+ops/stack aoe exec -T web node --input-type=module <<'JS'
+for (const path of ["/api/healthcheck", "/", "/api/stats", "/maps", "/backups", "/insights", "/admin", "/login"]) {
+    const r = await fetch("http://127.0.0.1:3000" + path, {redirect: "manual", signal: AbortSignal.timeout(12000)})
+    const privatePath = ["/admin", "/login"].includes(path)
+    if (r.status !== (privatePath ? 404 : 200)) throw Error("Unexpected status for " + path)
+    if (path === "/api/stats") {
+        const result = await r.json()
+        if (!(result.matches > 0 && result.rows.civs.length > 0)) throw Error("No public statistics yet")
+    }
+}
+JS
+ok=$(ops/stack aoe exec -T postgres psql -X -v ON_ERROR_STOP=1 -At -U postgres -d aoe -c "
+  select exists(select from live_scan where scanned_at > now()-interval '90 seconds')
+     and exists(select from poll_page)
+     and exists(select from live_match where state='done' and stored_at > now()-interval '30 minutes')
+     and exists(select from stats_state where game_count > 0 and updated_at > now()-interval '30 minutes')
+     and not exists(select from live_match where state='pending' and due < now()-interval '5 minutes')")
+if [ "$ok" != t ]; then echo "STOP collection has not met the cutover checks" >&2; exit 1; fi
+ops/stack caddy exec -T caddy wget -T 10 -qO /dev/null http://aoestats-web:3000/api/healthcheck
+echo 'PASS local statistics, negative routes, fresh scans, recent completion, ladder sweep and proxy reachability'

@@ -28,3 +28,11 @@ test-results/
 aoestats_provider.py
 !tests/live/aoestats_provider.py
 /backend/*.json
+**/relic_match_codec/
+**/athens_provider/
+*.ma[Ff]ile
+tokens/
+*.ndjson
+*.session
+*.har
+**/relic_fields/

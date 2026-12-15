@@ -4,18 +4,21 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <link rel="icon" href="/favicon.png" />
-    <script>
+    <script nonce="%sveltekit.nonce%">
       const media = matchMedia('(prefers-color-scheme: dark)');
+      let pref = 'system';
+      try {
+        pref = localStorage.getItem('aoe-theme') || pref;
+      } catch {}
       function paint() {
-        let pref = 'system';
-        try {
-          pref = localStorage.getItem('aoe-theme') || pref;
-        } catch {}
         document.documentElement.dataset.theme =
           pref === 'system' ? (media.matches ? 'dark' : 'light') : pref;
       }
       media.addEventListener('change', paint);
-      window.addEventListener('aoe-theme', paint);
+      window.addEventListener('aoe-theme', (event) => {
+        pref = event.detail;
+        paint();
+      });
       paint();
     </script>
     %sveltekit.head%

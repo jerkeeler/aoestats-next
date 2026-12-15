@@ -25,6 +25,8 @@ if os.environ.get("REQUIRE_MATCH_PROVIDER") == "1":
 
     require_provider()
 
+# Celery sets INFO globally. HTTPX includes query parameters in request logs.
+logging.getLogger("httpx").setLevel(logging.WARNING)
 LOG = logging.getLogger(__name__)
 MAX_ATTEMPTS = 9
 app = Celery(
@@ -32,6 +34,9 @@ app = Celery(
 )
 app.conf.update(
     task_ignore_result=True,
+    accept_content=["json"],
+    task_serializer="json",
+    worker_enable_remote_control=False,
     worker_prefetch_multiplier=1,
     task_default_queue="maintenance",
     task_routes={

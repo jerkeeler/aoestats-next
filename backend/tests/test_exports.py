@@ -117,3 +117,34 @@ def test_public_week(conn, tmp_path):
         stream.write(b"broken")
     with pytest.raises((ValueError, pa.ArrowInvalid)):
         publish_week(conn, public, start, end)
+
+
+def test_public_export_excludes_unpublished_while_preserving_recovery(conn, tmp_path):
+    fixture(tmp_path)
+    load_pair(conn, tmp_path)
+    conn.exec_driver_sql("update patch set published=false")
+    public = dump(conn, tmp_path / "public", public=True)
+    private = dump(conn, tmp_path / "private")
+    assert public[MATCH]["rows"] == public[PLAYER]["rows"] == 0
+    assert private[MATCH]["rows"] == 1 and private[PLAYER]["rows"] == 2
+    assert set(public[MATCH]["schema"]) == {
+        "game_id",
+        "leaderboard",
+        "patch",
+        "started_timestamp",
+        "duration",
+        "duration_seconds",
+        "avg_elo",
+        "map",
+        "mirror",
+        "num_players",
+        "replay_enhanced",
+    }
+    assert set(public[PLAYER]["schema"]) == {
+        "game_id",
+        "civ_key",
+        "civ",
+        "team",
+        "winner",
+        "old_rating",
+    }

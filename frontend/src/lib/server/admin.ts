@@ -1,11 +1,10 @@
-import { ADMIN_STEAM_ID, SITE_ORIGIN } from '$app/env/private';
 import { error } from '@sveltejs/kit';
 import type { PoolClient } from 'pg';
 import { db } from './db';
 import { hash, token } from './steam';
 
-export const owner = ADMIN_STEAM_ID;
-export const origin = SITE_ORIGIN.replace(/\/$/, '');
+export const owner = process.env.ADMIN_STEAM_ID ?? '';
+export const origin = (process.env.SITE_ORIGIN ?? '').replace(/\/$/, '');
 export const cookie = {
   httpOnly: true,
   sameSite: 'lax' as const,
@@ -21,7 +20,7 @@ export function checkOrigin(url: URL) {
     error(404);
 }
 
-// The web role defaults to read-only. Only these short transactions opt into writes.
+// The owner role defaults to read-only. Only these short transactions opt into writes.
 export async function write<T>(fn: (client: PoolClient) => Promise<T>) {
   const client = await db.connect();
   try {

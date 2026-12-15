@@ -4,5 +4,6 @@
     "sourceMap": true,
     "strict": true
   },
+  "exclude": ["src/owner", "src/owner.server.ts"],
   "include": ["src", "tests/**/*.ts", "vite.config.ts"]
 }

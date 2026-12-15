@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""Validate actual release settings in memory without emitting secrets or starting services."""
+
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+
+BASE = Path(__file__).resolve().parent
+CONFIG = Path(os.environ.get("STATS_CONFIG", "/etc/stats"))
+
+
+def require(ok, message):
+    if not ok:
+        raise SystemExit(f"STOP {message}")
+
+
+def config(name):
+    result = subprocess.run(
+        [str(BASE / "stack"), name, "config", "--format", "json"],
+        capture_output=True,
+    )
+    require(result.returncode == 0, f"{name} Compose config failed. Inspect privately.")
+    return json.loads(result.stdout)
+
+
+def main():
+    require(os.getenv("RELEASE"), "set RELEASE to a published commit SHA")
+    require(CONFIG.is_absolute(), "use an absolute STATS_CONFIG directory")
+    for name in ("aoe", "caddy"):
+        file = CONFIG / f"{name}.env"
+        require(
+            file.is_file()
+            and not file.is_symlink()
+            and not file.stat().st_mode & 0o077,
+            f"expected private {name}.env with mode 0600 or 0400",
+        )
+    spec = config("aoe")
+    aoe = spec["services"]
+    for name, svc in aoe.items():
+        if name in {"web", "init", "priority", "lobby", "maintenance", "beat"}:
+            image = "web" if name == "web" else "data"
+            require(
+                svc["image"]
+                == f"ghcr.io/jerkeeler/aoestats-next-{image}:sha-{os.environ['RELEASE']}",
+                f"{name} release",
+            )
+        require(not svc.get("ports"), f"unexpected host port on {name}")
+        for m in svc.get("volumes", []):
+            if m["target"].startswith("/opt/provider"):
+                require(
+                    m.get("read_only")
+                    and (Path(m["source"]) / "__init__.py").is_file(),
+                    f"{name} codec mount",
+                )
+    env = aoe["init"]["environment"]
+    passwords = [
+        aoe["postgres"]["environment"]["POSTGRES_PASSWORD"],
+        env["WEB_DB_PASSWORD"],
+        env["WORKER_DB_PASSWORD"],
+    ]
+    if env.get("ADMIN_DB_PASSWORD"):
+        passwords.append(env["ADMIN_DB_PASSWORD"])
+        config("owner")
+    require(
+        len(passwords) == len(set(passwords))
+        and all(re.fullmatch(r"[A-Za-z0-9._~-]{24,}", p) for p in passwords),
+        "use distinct URL-safe database passwords of at least 24 characters",
+    )
+    for key in ("APP_BINARY_CHECKSUM", "DATA_CHECKSUM"):
+        value = aoe["lobby"]["environment"][key]
+        require(
+            re.fullmatch(r"-?[0-9]{1,10}", value)
+            and -(2**31) <= int(value) < 2**31
+            and int(value) != -1,
+            f"set verified current {key} for first boot",
+        )
+    caddy = config("caddy")["services"]["caddy"]
+    for m in caddy["volumes"]:
+        if m["target"].startswith("/app/"):
+            require(
+                m.get("read_only") and Path(m["source"]).is_dir(),
+                "missing read-only AoM asset directory",
+            )
+    print(
+        "PASS private file modes, AoE image references, mounts, DB passwords and checksums configured"
+    )
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, KeyError, TypeError, ValueError):
+        raise SystemExit(
+            "STOP invalid or missing configuration. Inspect privately."
+        ) from None

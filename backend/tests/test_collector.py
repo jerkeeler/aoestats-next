@@ -45,3 +45,20 @@ def test_polling_rechecks_dates_and_skips_custom(conn, monkeypatch):
         ).scalar()
         == 1
     )
+
+
+def test_sweep_returns_lock_even_after_error(conn, monkeypatch):
+    import pytest
+
+    from aoestats.workers import collector
+
+    db = conn.engine
+    monkeypatch.setattr(collector, "setup", lambda c: None)
+
+    def cycle(*args):
+        raise RuntimeError("test failure")
+
+    monkeypatch.setattr(collector, "cycle", cycle)
+    with pytest.raises(RuntimeError, match="test failure"):
+        collector.run(db, 1, once=True)
+    assert conn.exec_driver_sql("select pg_try_advisory_xact_lock(491722)").scalar()

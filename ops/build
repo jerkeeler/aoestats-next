@@ -1,0 +1,29 @@
+#!/bin/sh
+# Build only this repository. No application secrets, siblings or registry login.
+set -eu
+cd "$(dirname "$0")/.."
+sha=${GITHUB_SHA:-$(git rev-parse HEAD)}
+python3 ops/check_topology.py
+export AOE_RELEASE="${AOE_RELEASE:-sha-$sha}"
+export AOE_IMAGE_BASE="${AOE_IMAGE_BASE:-aoestats}"
+export WEB_DB_PASSWORD=build WORKER_DB_PASSWORD=build POSTGRES_PASSWORD=build ADMIN_DB_PASSWORD=build ADMIN_STEAM_ID=build
+unset COMPOSE_FILE COMPOSE_PROFILES COMPOSE_PROJECT_NAME
+docker compose --env-file /dev/null -f compose.yaml -f compose.live.yaml -f compose.admin.yaml --profile admin \
+    build init web admin
+for service in data web admin; do
+    image="$AOE_IMAGE_BASE-$service:$AOE_RELEASE"
+    printf '%s ' "$image"
+    docker image inspect "$image" --format '{{.Id}} {{.Architecture}}'
+done
+docker run --rm --network none --entrypoint sh "$AOE_IMAGE_BASE-web:$AOE_RELEASE" -ec '
+    test "$(id -u)" != 0
+    test -z "$(find build -name "*.map*")"
+    if grep -rE "/(admin|login)(/|[^a-zA-Z])|aoe_session|ADMIN_STEAM_ID" build/client; then
+        echo "Private route or owner marker in public bundle" >&2
+        exit 1
+    fi
+'
+docker run --rm --network none --entrypoint sh "$AOE_IMAGE_BASE-admin:$AOE_RELEASE" -ec '
+    test "$(id -u)" != 0
+    grep -rq "/admin/patches" build/server
+'

@@ -1,19 +1,31 @@
-x-process: &process
-  image: aoestats-data:local
-  user: "10001:10001"
+x-runtime: &runtime
   restart: unless-stopped
+  read_only: true
+  tmpfs: ["/tmp:size=128m,mode=1777"]
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  logging:
+    driver: local
+    options: {max-size: 10m, max-file: "3"}
+
+x-process: &process
+  <<: *runtime
+  image: ${AOE_IMAGE_BASE:-aoestats}-data:${AOE_RELEASE:-local}
+  user: "10001:10001"
   environment: &data
-    DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres/aoe
+    DATABASE_URL: postgresql://aoestats_worker:${WORKER_DB_PASSWORD:?Set WORKER_DB_PASSWORD}@postgres/aoe
     CELERY_BROKER_URL: redis://broker:6379/0
     PYTHONUNBUFFERED: "1"
     PAGES_PER_LADDER: ${PAGES_PER_LADDER:-1}
     LADDERS: ${LADDERS:-3,4,13,14,1,2,15,16}
+  networks: [ingest, queue, default]
   depends_on:
     init: {condition: service_completed_successfully}
     broker: {condition: service_healthy}
 
 services:
   postgres:
+    networks: [readers, ingest, operators]
     healthcheck:
       test: ["CMD-SHELL","pg_isready -U postgres -d aoe"]
       interval: 3s
@@ -21,27 +33,37 @@ services:
       retries: 30
     restart: unless-stopped
   redis:
+    networks: [cache]
     restart: unless-stopped
-  broker:
-    image: redis:7-alpine
-    command: ["redis-server","--appendonly","yes","--maxmemory-policy","noeviction"]
-    volumes: ["broker:/data"]
-    restart: unless-stopped
-    healthcheck:
+    healthcheck: &ping
       test: ["CMD","redis-cli","ping"]
       interval: 3s
       timeout: 3s
       retries: 20
+  broker:
+    image: redis:7-alpine
+    networks: [queue]
+    command: ["redis-server","--appendonly","yes","--maxmemory-policy","noeviction"]
+    volumes: ["broker:/data"]
+    restart: unless-stopped
+    healthcheck: *ping
   init:
-    build: ./backend
     <<: *process
+    build: ./backend
+    networks: [ingest]
     command: ["/app/.venv/bin/python","-m","scripts.setup.bootstrap"]
     environment:
-      <<: *data
-      WEB_DB_PASSWORD: ${WEB_DB_PASSWORD:?Set WEB_DB_PASSWORD in .env}
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres/aoe
+      WEB_DB_PASSWORD: ${WEB_DB_PASSWORD:?Set WEB_DB_PASSWORD}
+      WORKER_DB_PASSWORD: ${WORKER_DB_PASSWORD:?Set WORKER_DB_PASSWORD}
+      ADMIN_DB_PASSWORD: ${ADMIN_DB_PASSWORD:-}
     restart: "no"
     depends_on:
       postgres: {condition: service_healthy}
+  collector:
+    <<: *process
+    command: ["/app/.venv/bin/python","-m","aoestats.workers.collector"]
+    networks: [ingest, default]
   priority:
     <<: *process
     environment:
@@ -54,12 +76,14 @@ services:
       <<: *data
       DUMP_DIR: /exports
       DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:-}
-      SITE_ORIGIN: ${SITE_ORIGIN:-https://aoestats.io}
       REQUIRE_MATCH_PROVIDER: "1"
     volumes: ["weekly:/exports"]
     command: ["/app/.venv/bin/python","-m","celery","-A","aoestats.workers.jobs:app","worker","-Q","maintenance","-c","1","-l","INFO"]
   beat:
     <<: *process
+    environment:
+      CELERY_BROKER_URL: redis://broker:6379/0
+    networks: [queue]
     command: ["/app/.venv/bin/python","-m","celery","-A","aoestats.workers.jobs:app","beat","-s","/tmp/celerybeat","-l","INFO"]
   lobby:
     <<: *process
@@ -78,21 +102,34 @@ services:
       timeout: 6s
       retries: 3
   web:
-    image: aoestats-web:local
+    <<: *runtime
+    image: ${AOE_IMAGE_BASE:-aoestats}-web:${AOE_RELEASE:-local}
     build: ./frontend
+    networks: [readers, cache, preview]
     volumes: ["weekly:/exports:ro"]
-    restart: unless-stopped
     ports: ["127.0.0.1:${WEB_PORT:-5375}:3000"]
     environment:
-      DATABASE_URL: postgresql://aoestats_web:${WEB_DB_PASSWORD:?Set WEB_DB_PASSWORD in .env}@postgres/aoe
+      DATABASE_URL: postgresql://aoestats_web:${WEB_DB_PASSWORD:?Set WEB_DB_PASSWORD}@postgres/aoe
       REDIS_URL: redis://redis:6379/0
-      ADMIN_STEAM_ID: ${ADMIN_STEAM_ID:-}
       SITE_ORIGIN: ${SITE_ORIGIN:-https://aoestats.io}
       ORIGIN: ${SITE_ORIGIN:-https://aoestats.io}
       DUMP_DIR: /exports
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/healthcheck').then(r=>process.exit(r.ok?0:1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
     depends_on:
       init: {condition: service_completed_successfully}
-      redis: {condition: service_started}
+      redis: {condition: service_healthy}
+
+networks:
+  operators: {internal: true}
+  readers: {internal: true}
+  ingest: {internal: true}
+  cache: {internal: true}
+  queue: {internal: true}
+  preview: {}
 volumes:
   weekly:
   broker:

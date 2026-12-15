@@ -19,11 +19,11 @@ function official(value: string) {
   return '';
 }
 async function loadSite() {
-  const state: State = (await db.query('select * from stats_state')).rows[0] ?? {};
+  const state: State = (await db.query('select version,game_count,updated_at from stats_state')).rows[0] ?? {};
   const [calendar, totals, index] = await Promise.all([
     db.query<Release>(`select number::text, released::text, published,
-      coalesce(to_jsonb(p)->>'description','') description, coalesce(to_jsonb(p)->>'url','') url
-      from patch p where released is not null and released <= (now() at time zone 'UTC')::date order by released desc,p.number desc`),
+      coalesce(p.description,'') description, coalesce(p.url,'') url
+      from patch p where published and released is not null and released <= (now() at time zone 'UTC')::date order by released desc,p.number desc`),
     state.game_count == null
       ? db.query('select count(*) n from game').then((r) => Number(r.rows[0].n))
       : Number(state.game_count),

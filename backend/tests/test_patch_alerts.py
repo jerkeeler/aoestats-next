@@ -29,6 +29,10 @@ def test_discord_alert_and_edit_once(conn, monkeypatch):
         payload = kwargs["json"]
         assert payload["allowed_mentions"] == {"parse": []}
         assert "secret" not in payload["content"]
+        assert "/admin" not in payload["content"]
+        assert "https://" not in payload["content"]
+        assert "checksum" not in payload["content"]
+        assert "Ranked match" not in payload["content"]
         if len(calls) == 1:
             return httpx.Response(429)
         return httpx.Response(200, json={"id": "44", **payload})

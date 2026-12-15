@@ -22,16 +22,14 @@ LADDERS = [int(n) for n in os.getenv("LADDERS", "3,4,13,14,1,2,15,16").split(","
 
 def setup(c):
     if not c.exec_driver_sql(
-        "select to_regclass('public.stats_state') is not null and exists(select from pg_attribute where attrelid=to_regclass('public.game') and attname='gamemod_id' and not attisdropped)"
+        """select to_regclass('public.stats_state') is not null
+        and to_regclass('public.poll_cursor') is not null
+        and to_regclass('public.poll_page') is not null
+        and exists(select from pg_attribute where attrelid=to_regclass('public.game')
+            and attname='gamemod_id' and not attisdropped)"""
     ).scalar():
         init(c)
     refresh(c)
-    c.exec_driver_sql("""create table if not exists poll_cursor(
-    ladder int,profile bigint,changed bigint,checked timestamptz default now(),
-    primary key(ladder,profile))""")
-    c.exec_driver_sql(
-        """create table if not exists poll_page(ladder int primary key,start_at int)"""
-    )
 
 
 def cycle(db, client, pages):
@@ -137,6 +135,9 @@ def run(db, pages, once):
         db.connect() as lock,
         httpx.Client(base_url=relic.COMMUNITY_URL, timeout=25) as client,
     ):
+        # A session advisory lock outlives rollback. Physically close its session
+        # even on task failure so the next sweep can use any pooled connection.
+        lock.detach()
         if not lock.exec_driver_sql("select pg_try_advisory_lock(491722)").scalar():
             return {"already_running": 1}
         lock.commit()

@@ -19,15 +19,16 @@ PROFILE_HISTORY = "leaderboard/getRecentMatchHistoryByProfileId"
 
 
 def request(client, path, **params):
+    provider = require_provider()
     try:
-        response = require_provider().community(
-            client, path, dict(title=TITLE, **params)
-        )
+        response = provider.community(client, path, dict(title=TITLE, **params))
         response.raise_for_status()
-    except httpx.HTTPError:
+        data = response.json()
+        code = data["result"]["code"]
+    except (httpx.HTTPError, RuntimeError, ValueError, OSError, KeyError, TypeError):
+        # Provider and HTTP errors can contain URLs, headers and response bodies.
         raise RuntimeError("Relic request failed") from None
-    data = response.json()
-    if data["result"]["code"] != 0:
+    if code != 0:
         raise RuntimeError("Relic rejected request")
     return data
 

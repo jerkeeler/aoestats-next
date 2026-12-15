@@ -1,7 +1,8 @@
-"""Initialize the database and provision limited SvelteKit privileges."""
+"""Initialize a dedicated application database and provision runtime roles."""
 
 import os
 import re
+from pathlib import Path
 
 from psycopg import sql
 
@@ -9,48 +10,70 @@ from aoestats.db.connection import engine
 from aoestats.db.schema import init
 from aoestats.db.summary import refresh
 
+ACCESS = Path(__file__).resolve().parents[2] / "aoestats/db/access.sql"
 
-def grant_web(c, password):
-    if not re.fullmatch(r"[A-Za-z0-9._~-]{24,}", password):
-        raise ValueError("WEB_DB_PASSWORD needs at least 24 URL-safe characters")
+
+def provision(c):
+    roles = {
+        "aoestats_web": os.environ["WEB_DB_PASSWORD"],
+        "aoestats_admin": os.environ.get("ADMIN_DB_PASSWORD", ""),
+        "aoestats_worker": os.environ["WORKER_DB_PASSWORD"],
+    }
+    secrets = [*roles.values(), c.engine.url.password]
+    if len(set(secrets)) != len(secrets):
+        raise ValueError("Database roles require distinct passwords")
     with c.connection.driver_connection.cursor() as cur:
-        cur.execute("select exists(select from pg_roles where rolname='aoestats_web')")
-        if not cur.fetchone()[0]:
-            cur.execute("create role aoestats_web login")
+        for name, password in roles.items():
+            if not (name == "aoestats_admin" and not password) and not re.fullmatch(
+                r"[A-Za-z0-9._~-]{24,}", password
+            ):
+                raise ValueError(f"{name} needs at least 24 URL-safe characters")
+            role = sql.Identifier(name)
+            cur.execute(
+                """select exists(select from pg_auth_members where member=r.oid)
+                    from pg_roles r where rolname=%s""",
+                (name,),
+            )
+            row = cur.fetchone()
+            if row is None:
+                cur.execute(sql.SQL("create role {}").format(role))
+            elif row[0]:
+                raise RuntimeError(f"Unexpected role membership for {name}")
+            if not password:
+                cur.execute(
+                    "alter role aoestats_admin nologin nosuperuser nocreatedb nocreaterole noreplication nobypassrls password null"
+                )
+                continue
+            # Never send plaintext credentials in DDL or PostgreSQL query logs.
+            verifier = cur.connection.pgconn.encrypt_password(
+                password.encode(), name.encode(), b"scram-sha-256"
+            ).decode()
+            cur.execute(
+                sql.SQL(
+                    "alter role {} login nosuperuser nocreatedb nocreaterole "
+                    "noreplication nobypassrls password {}"
+                ).format(role, sql.Literal(verifier))
+            )
+        cur.execute(ACCESS.read_text())
         cur.execute(
-            sql.SQL(
-                "alter role aoestats_web login nosuperuser nocreatedb nocreaterole noreplication nobypassrls password {}"
-            ).format(sql.Literal(password))
+            """select exists(
+            select from pg_class t join pg_namespace n on n.oid=t.relnamespace
+            where n.nspname='public' and t.relkind in ('r','v','m','p','f')
+              and has_any_column_privilege('aoestats_web',t.oid,'SELECT,INSERT,UPDATE,REFERENCES')
+            ) or exists (
+            select from pg_namespace n cross join pg_roles r
+            where r.rolname=any(%s) and (
+                (n.nspname='legacy' and has_schema_privilege(r.oid,n.oid,'USAGE')) or
+                (n.nspname in ('public','published') and has_schema_privilege(r.oid,n.oid,'CREATE'))
+            ))""",
+            (list(roles),),
         )
-        cur.execute("""
-            alter role aoestats_web set default_transaction_read_only=on;
-            grant usage on schema public to aoestats_web;
-            grant select, insert, update(last_login) on users to aoestats_web;
-            grant select, insert, delete, update(expires_at) on admin_session to aoestats_web;
-            grant select, insert, delete on patch_edit to aoestats_web;
-            grant insert, update(released,changes), delete on news to aoestats_web;
-            grant usage on sequence news_id_seq to aoestats_web;
-            grant select on patch_suggestion to aoestats_web;
-            grant select, insert, update(number,started_at,url,description,status,
-                reviewed_by,reviewed_at) on patch_review to aoestats_web;
-            grant select on catalog, patch, event, draft, news, stats_state,
-                matchup_stats, elo_stats to aoestats_web;
-            grant select (id,mode,patch,started,seconds,elo,map,mirror,size,event,stage,series)
-                on game to aoestats_web;
-            grant select (id,game,civ,team,won,rating,participant)
-                on seat to aoestats_web
-        """)
-        cur.execute("""select has_table_privilege('aoestats_web','inbox','SELECT')
-                    or has_column_privilege('aoestats_web','seat','profile_id','SELECT')
-                    or has_table_privilege('aoestats_web','game','INSERT,UPDATE,DELETE')
-                    or exists (select from pg_namespace where nspname='legacy'
-                        and has_schema_privilege('aoestats_web',oid,'USAGE'))""")
         if cur.fetchone()[0]:
-            raise RuntimeError("Unexpected privileges for aoestats_web")
+            raise RuntimeError("Unexpected runtime privileges")
 
 
 if __name__ == "__main__":
     with engine().begin() as conn:
         init(conn)
         refresh(conn)
-        grant_web(conn, os.environ["WEB_DB_PASSWORD"])
+        provision(conn)

@@ -37,7 +37,6 @@ def send(content, message_id=None):
 
 
 def alert_text(row):
-    mod = row["gamemod_id"]
     title = {
         "pending": "Potential new AoE II patch",
         "approved": "AoE II patch approved",
@@ -45,16 +44,8 @@ def alert_text(row):
         "dismissed": "AoE II patch candidate dismissed",
         "conflict": "AoE II patch needs review",
     }[row["status"]]
-    text = (
-        f"**{title}**\nGame mod ID `{mod}` · Ranked match `{row['match_id']}`"
-        f"\nFirst seen {row['first_seen']:%Y-%m-%d %H:%M UTC}"
-    )
-    if row["app_binary_checksum"] is not None:
-        text += f"\nBinary checksum `{row['app_binary_checksum']}` · Data checksum `{row['data_checksum']}`"
-    if row["status"] in ("pending", "conflict"):
-        origin = os.getenv("SITE_ORIGIN", "https://aoestats.io").rstrip("/")
-        text += f"\n[Review patch](<{origin}/admin/patches#candidate-{mod}>)"
-    return text
+    # Webhooks can be forwarded. Keep review URLs and build data on the private site.
+    return f"**{title}**\nFirst seen {row['first_seen']:%Y-%m-%d %H:%M UTC}"
 
 
 def deliver(db):

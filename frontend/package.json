@@ -5,8 +5,10 @@
   "scripts": {
     "dev": "vite dev",
     "build": "vite build",
-    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
-    "test": "vitest run"
+    "check": "npm run check:admin && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+    "test": "vitest run",
+    "build:admin": "vite build --mode admin",
+    "check:admin": "AOE_ADMIN_CHECK=1 svelte-kit sync && AOE_ADMIN_CHECK=1 svelte-check --tsconfig ./tsconfig.admin.json"
   },
   "dependencies": {
     "micromark": "^4.0.3",

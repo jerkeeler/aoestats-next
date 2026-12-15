@@ -1,23 +1,14 @@
-import { error } from '@sveltejs/kit';
 import type { Handle } from '@sveltejs/kit/hooks';
-import { checkOrigin, origin, requireOwner } from './lib/server/admin';
+
+// Reject unknown HTML and SvelteKit data routes before a database read.
+const pages = new Set([
+  '', 'overview', 'civs', 'maps', 'insights', 'faq', 'backups', 'api-info', 'changelog', 'tournaments',
+]);
 
 export const handle: Handle = async ({ event, resolve }) => {
-  const paths = [event.route.id ?? '', event.url.pathname];
-  const admin = paths.some((path) => /^\/admin(?:\/|$)/.test(path));
-  if (admin || paths.some((path) => /^\/login(?:\/|$)/.test(path))) {
-    checkOrigin(event.url);
-    event.setHeaders({
-      'cache-control': 'private, no-store',
-      'x-robots-tag': 'noindex, nofollow',
-      'referrer-policy': 'same-origin',
-      'content-security-policy': "frame-ancestors 'none'",
-    });
-    if (admin) {
-      if (!['GET', 'HEAD'].includes(event.request.method) && event.request.headers.get('origin') !== origin)
-        error(403);
-      event.locals.adminId = await requireOwner(event.cookies.get('aoe_session'));
-    }
-  }
+  if (event.route.id === '/[...path]' && !pages.has(event.params.path?.split('/')[0] ?? ''))
+    return new Response('Not found', { status: 404 });
+  if (event.url.href.length > 4096 || /%00/i.test(event.url.href))
+    return new Response('Invalid request', { status: 400 });
   return resolve(event);
 };

@@ -1,0 +1,42 @@
+name: AoE Stats Next images
+
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  images:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write
+    env:
+      AOE_IMAGE_BASE: ghcr.io/jerkeeler/aoestats-next
+      AOE_RELEASE: sha-${{ github.sha }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Build data, public web and private owner images
+        run: ops/build
+      - name: Exercise the built images with synthetic data
+        run: sh tests/live/run.sh --prebuilt
+      - name: Publish tested images on main
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          export DOCKER_CONFIG="$(mktemp -d)"
+          trap 'docker logout ghcr.io >/dev/null' EXIT
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          for service in data web admin; do
+            image="$AOE_IMAGE_BASE-$service:$AOE_RELEASE"
+            docker push "$image"
+            docker image inspect "$image" --format '{{index .RepoDigests 0}}' >> "$GITHUB_STEP_SUMMARY"
+          done

@@ -30,7 +30,11 @@
   let context = $derived(data.ranked ? selectionTitle(f) : '');
   let theme = $state('system');
   onMount(() => {
-    theme = localStorage.getItem('aoe-theme') || 'system';
+    try {
+      theme = localStorage.getItem('aoe-theme') || 'system';
+    } catch {
+      // Storage may be disabled in a private browsing session.
+    }
   });
   const links = ['civs', 'maps', 'insights'];
   let home = $derived(data.ranked && data.page === 'civs' && !data.detail);
@@ -201,7 +205,7 @@
   {:else if data.page === 'api-info'}
     <section class="panel prose">
       <h2>Ranked statistics</h2>
-      <p>GET <a href="/api/stats?min=800&cuts=1200,1600">/api/stats?min=800&amp;cuts=1200,1600</a></p>
+      <p>GET <a data-sveltekit-reload href="/api/stats?min=800&cuts=1200,1600">/api/stats?min=800&amp;cuts=1200,1600</a></p>
       <p>
         Use mode, patch, map, min, max and mirrors. The API also accepts optional cuts. The response includes match
         count, applied filters and rows by civilization and map. Buckets start at zero.
@@ -384,8 +388,12 @@
       aria-label="Theme"
       bind:value={theme}
       onchange={(e) => {
-        localStorage.setItem('aoe-theme', e.currentTarget.value);
-        window.dispatchEvent(new Event('aoe-theme'));
+        try {
+          localStorage.setItem('aoe-theme', e.currentTarget.value);
+        } catch {
+          // Keep the selected theme for this page even without persistence.
+        }
+        window.dispatchEvent(new CustomEvent('aoe-theme', { detail: e.currentTarget.value }));
       }}
     >
       <option value="system">System</option><option value="light">Light</option><option value="dark">

@@ -1,0 +1,24 @@
+# Optional, operator-only service. Never add to a proxy network.
+services:
+  admin:
+    profiles: [admin]
+    image: ${AOE_IMAGE_BASE:-aoestats}-admin:${AOE_RELEASE:-local}
+    build:
+      context: ./frontend
+      target: admin
+    networks: [operators, identity]
+    ports: ["127.0.0.1:5376:3000"]
+    environment:
+      DATABASE_URL: postgresql://aoestats_admin:${ADMIN_DB_PASSWORD:?Set ADMIN_DB_PASSWORD}@postgres/aoe
+      REDIS_URL: ""
+      ADMIN_STEAM_ID: ${ADMIN_STEAM_ID:?Set owner Steam ID}
+      SITE_ORIGIN: http://localhost:5376
+      ORIGIN: http://localhost:5376
+    read_only: true
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    depends_on:
+      init: {condition: service_completed_successfully}
+networks:
+  identity: {}

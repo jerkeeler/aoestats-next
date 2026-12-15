@@ -28,8 +28,10 @@ const { chromium } = require('playwright'),
       await theme('light');
       await p.getByLabel('Theme').selectOption('system');
       await theme('dark');
+      const patch = await p.locator('[name=patch]').inputValue();
+      assert.notEqual(patch, 'all');
       await p.getByText('Civilizations', { exact: true }).first().click();
-      await p.waitForURL(url + '/?patch=100002');
+      await p.waitForURL(url + '/?patch=' + patch);
       const grid = p.locator('.matrix');
       const ranking = p.locator('#rankings');
       const results = ranking.locator('tbody tr');
