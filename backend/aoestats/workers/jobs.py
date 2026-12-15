@@ -12,12 +12,12 @@ from celery.schedules import crontab
 from kombu.exceptions import OperationalError
 from redis.exceptions import RedisError
 
+from aoestats import patch_review
 from aoestats.db.connection import engine
 from aoestats.db.summary import refresh
 from aoestats.integrations.news import fetch_releases
 from aoestats.integrations.relic.client import BATCH, COMMUNITY_URL, lookup
 from aoestats.matches.ingest import ingest
-from aoestats.patches import reconcile
 from aoestats.workers import collector
 
 if os.environ.get("REQUIRE_MATCH_PROVIDER") == "1":
@@ -57,8 +57,8 @@ app.conf.update(
         },
         "match-patch-builds": {
             "task": "jobs.sync_patches",
-            "schedule": crontab(minute="5,20,35,50"),
-            "options": {"expires": 840},
+            "schedule": 60.0,
+            "options": {"expires": 55},
         },
         "ranked-sweep": {
             "task": "jobs.sweep",
@@ -225,10 +225,7 @@ def weekly():
 
 @app.task(name="jobs.sync_patches")
 def sync_patches():
-    # Build matching continues even if the news feed is unavailable.
-    with database().begin() as c:
-        report = reconcile(c)
-    LOG.info("Patch build reconciliation: %s", report)
+    patch_review.sync(database())
 
 
 @app.task(
@@ -240,5 +237,5 @@ def sync_patches():
 def detect_patches():
     releases = fetch_releases()
     with database().begin() as c:
-        report = reconcile(c, releases)
-    LOG.info("Official Age II releases: %s", report)
+        patch_review.suggest(c, releases)
+    patch_review.enrich(database())

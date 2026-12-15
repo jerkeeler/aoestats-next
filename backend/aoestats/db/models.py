@@ -93,7 +93,6 @@ news = Table(
     "news",
     meta,
     C("id", sa.BigInteger, primary_key=True),
-    C("version", Text),
     C("released", Date),
     C("changes", JSONB),
 )

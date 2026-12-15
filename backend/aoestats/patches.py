@@ -88,10 +88,11 @@ def infer_mods(c):
     """).rowcount
 
 
-def reassign(c):
+def reassign(c, *, edited_number=None):
     # A direct build match wins even outside its timestamp window. For games
     # without a build match, use non-overlapping half-open time windows.
-    return c.exec_driver_sql(f"""
+    return c.exec_driver_sql(
+        f"""
       with calendar as (
         select number, {START} since,
           lead({START},1,'infinity') over(order by {START},number) until
@@ -104,14 +105,16 @@ def reassign(c):
         where not g.patch_locked and {RANKED}
       ), moved as (
         update game g set patch=r.target from resolved r where g.id=r.id
-          and r.target is not null and g.patch is distinct from r.target
+          and (r.target is not null or r.previous=%s) and g.patch is distinct from r.target
         returning r.previous,r.target
       )
       select previous,target,count(*) from moved group by previous,target
-    """).all()
+    """,
+        (edited_number,),
+    ).all()
 
 
-def reconcile(c, releases=(), *, backfill=False, override=None):
+def reconcile(c, releases=(), *, backfill=False, override=None, infer=True):
     run = c.exec_driver_sql
     run("select pg_advisory_xact_lock(491725)")
     changes = record_official(c, releases)
@@ -127,13 +130,17 @@ def reconcile(c, releases=(), *, backfill=False, override=None):
           where g.id='r:'||i.id and g.gamemod_id is null and {RANKED}
           and (i.payload->>'gamemod_id') ~ '^[1-9][0-9]{{0,8}}$'
         """).rowcount
-    inferred = infer_mods(c)
+    inferred = infer_mods(c) if infer else 0
     moved = reassign(c) if changes or inferred or backfill else []
-    published = run(f"""update patch p set published=true,auto_publish=false
+    published = (
+        run(f"""update patch p set published=true,auto_publish=false
       where p.auto_publish and not p.published and p.gamemod_id is not null
         and exists(select 1 from game g where g.patch=p.number and {RANKED}
                    and g.gamemod_id=p.gamemod_id and size>1 and seconds between 300 and 10800)
     """).rowcount
+        if infer
+        else 0
+    )
     if moved:
         affected = {number for old, new, _ in moved for number in (old, new)}
         refresh(c, full=backfill, affected=affected)

@@ -10,6 +10,7 @@ from aoestats.matches.catalog import catalog_labels
 
 def init(c):
     meta.create_all(c)
+    c.exec_driver_sql("alter table news drop column if exists version")
     upgrading_legacy = c.exec_driver_sql("""select
       to_regclass('legacy.web_match') is not null and not exists(
         select from pg_attribute where attrelid='game'::regclass
@@ -44,6 +45,7 @@ def init(c):
           description=coalesce(to_jsonb(m)->>'description','')
           from legacy.web_patch m where p.number=m.number""")
     setup(c)
+    c.exec_driver_sql((Path(__file__).with_name("admin.sql")).read_text())
     c.exec_driver_sql((Path(__file__).with_name("live.sql")).read_text())
     labels = catalog_labels()
     stmt = insert(catalog)

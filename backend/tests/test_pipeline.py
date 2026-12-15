@@ -11,6 +11,20 @@ from scripts.migration.recover import query
 from .samples import sample
 
 
+def test_changelog_upgrade_keeps_date_and_changes(conn):
+    from aoestats.db.schema import init
+
+    run = conn.exec_driver_sql
+    run("alter table news add column version text")
+    run("""insert into news(version,released,changes)
+        values('Old heading','2026-10-27','{"changes":["First","Second"]}')""")
+    init(conn)
+    entry = run("select * from news").mappings().one()
+    assert "version" not in entry
+    assert entry["released"].isoformat() == "2026-10-27"
+    assert entry["changes"] == {"changes": ["First", "Second"]}
+
+
 def test_no_custom(conn):
     m = sample()
     assert ingest(conn, dict(m, description="custom")) == "skipped"

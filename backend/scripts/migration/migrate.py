@@ -70,7 +70,10 @@ def project(c):
         select number,release_date,published,coalesce(to_jsonb(p)->>'url',''),
           coalesce(to_jsonb(p)->>'description','') from legacy.web_patch p""")
     run(
-        "insert into news select id,version,change_time::date,changes_raw from legacy.web_changelogitem"
+        "insert into news(id,released,changes) select id,change_time::date,changes_raw from legacy.web_changelogitem"
+    )
+    run(
+        "select setval(pg_get_serial_sequence('news','id'),max(id)) from news having max(id)>0"
     )
     run(
         "insert into event select slug,name,start_date,location,prize_pool,published,published_main_event from legacy.web_tournament"

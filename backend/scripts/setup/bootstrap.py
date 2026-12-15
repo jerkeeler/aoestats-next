@@ -1,4 +1,4 @@
-"""Initialize the database and provision only the reads needed by SvelteKit."""
+"""Initialize the database and provision limited SvelteKit privileges."""
 
 import os
 import re
@@ -25,6 +25,14 @@ def grant_web(c, password):
         cur.execute("""
             alter role aoestats_web set default_transaction_read_only=on;
             grant usage on schema public to aoestats_web;
+            grant select, insert, update(last_login) on users to aoestats_web;
+            grant select, insert, delete, update(expires_at) on admin_session to aoestats_web;
+            grant select, insert, delete on patch_edit to aoestats_web;
+            grant insert, update(released,changes), delete on news to aoestats_web;
+            grant usage on sequence news_id_seq to aoestats_web;
+            grant select on patch_suggestion to aoestats_web;
+            grant select, insert, update(number,started_at,url,description,status,
+                reviewed_by,reviewed_at) on patch_review to aoestats_web;
             grant select on catalog, patch, event, draft, news, stats_state,
                 matchup_stats, elo_stats to aoestats_web;
             grant select (id,mode,patch,started,seconds,elo,map,mirror,size,event,stage,series)

@@ -4,7 +4,7 @@ import httpx
 import pytest
 from sqlalchemy.exc import IntegrityError
 
-from aoestats import patches
+from aoestats import patch_review, patches
 from aoestats.db.summary import refresh
 from aoestats.integrations import news
 from aoestats.integrations.relic.lobbies import snapshot
@@ -232,9 +232,11 @@ def test_late_release_rebuild_includes_pending_and_preserves_other_periods(conn)
     assert result() == incremental
 
 
-def test_only_numbered_official_release_is_staged(conn, monkeypatch):
-    when = datetime(2023, 3, 15, 18, tzinfo=UTC)
+def test_only_approved_build_enters_calendar(conn, monkeypatch):
+    when = datetime.now(UTC).replace(microsecond=0) - timedelta(hours=1)
     monkeypatch.setattr(jobs, "fetch_releases", lambda: [release(10000, when)])
+    monkeypatch.delenv("DISCORD_WEBHOOK_URL", raising=False)
+    monkeypatch.setattr(patch_review, "lookup", lambda *_: {})
 
     class TestDB:
         def begin(self):
@@ -242,16 +244,50 @@ def test_only_numbered_official_release_is_staged(conn, monkeypatch):
 
             return nullcontext(conn)
 
+    run = conn.exec_driver_sql
     monkeypatch.setattr(jobs, "database", TestDB)
     jobs.detect_patches.run()
-    assert conn.exec_driver_sql("select published from patch").scalar() is False
-    assert ingest(conn, match(1, when, 303)) == "added"
+    assert run("select number from patch_suggestion").scalar() == 10000
+    run(
+        "insert into patch(number,released,gamemod_id,published) values(9000,current_date-1,300,true)"
+    )
+    for mid, mod in [(1, 303), (2, 300), (3, 303), (4, 305)]:
+        assert ingest(conn, match(mid, when, mod)) == "added"
     refresh(conn)
     jobs.sync_patches.run()
-    assert conn.exec_driver_sql("select gamemod_id,published from patch").one() == (
+    jobs.sync_patches.run()
+    assert run("select gamemod_id,status from patch_review order by 1").all() == [
+        (303, "pending"),
+        (305, "pending"),
+    ]
+    assert run("select distinct patch from game").scalar() == 9000
+    assert run("select count(*) from patch").scalar() == 1
+    run("update patch_review set status='dismissed' where gamemod_id=305")
+    uid = run(
+        "insert into users(steam_id) values('76561198000000000') returning id"
+    ).scalar()
+    run(
+        """update patch_review r set status='approved',reviewed_by=%s,number=s.number,
+        started_at=s.started_at,url=s.url,description=s.description from patch_suggestion s
+        where gamemod_id=303""",
+        (uid,),
+    )
+    jobs.sync_patches.run()
+    assert run("select gamemod_id,published from patch where number=10000").one() == (
         303,
         True,
     )
+    assert run("select patch from game where id='r:2'").scalar() == 9000
+    assert run("select count(*) from game where patch=10000").scalar() == 3
+    assert (
+        run(
+            "select sum(games) from elo_stats where kind='maps' and patch=10000"
+        ).scalar()
+        == 3
+    )
+    assert run(
+        "select status from patch_review order by gamemod_id"
+    ).scalars().all() == ["published", "dismissed"]
 
 
 def test_existing_redux_upgrade(conn):

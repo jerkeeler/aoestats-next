@@ -26,7 +26,6 @@ with db.begin() as c:
     )
     c.execute(
         news.insert().values(
-            version="Preview",
             released=date(2025, 6, 16),
             changes={
                 "changes": ["Custom Elo ranges and tournament results are available."]

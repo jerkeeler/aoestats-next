@@ -53,6 +53,8 @@ services:
     environment:
       <<: *data
       DUMP_DIR: /exports
+      DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:-}
+      SITE_ORIGIN: ${SITE_ORIGIN:-https://aoestats.io}
       REQUIRE_MATCH_PROVIDER: "1"
     volumes: ["weekly:/exports"]
     command: ["/app/.venv/bin/python","-m","celery","-A","aoestats.workers.jobs:app","worker","-Q","maintenance","-c","1","-l","INFO"]
@@ -84,6 +86,9 @@ services:
     environment:
       DATABASE_URL: postgresql://aoestats_web:${WEB_DB_PASSWORD:?Set WEB_DB_PASSWORD in .env}@postgres/aoe
       REDIS_URL: redis://redis:6379/0
+      ADMIN_STEAM_ID: ${ADMIN_STEAM_ID:-}
+      SITE_ORIGIN: ${SITE_ORIGIN:-https://aoestats.io}
+      ORIGIN: ${SITE_ORIGIN:-https://aoestats.io}
       DUMP_DIR: /exports
     depends_on:
       init: {condition: service_completed_successfully}
