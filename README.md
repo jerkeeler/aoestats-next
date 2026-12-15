@@ -85,7 +85,7 @@ Run these commands from the root with the demo environment above. Stop the dev s
 For browser tests, start the built site against `aoe_demo` in the same shell.
 
 ```sh
-(cd frontend && HOST=127.0.0.1 PORT=5274 node build/public)
+(cd frontend && HOST=127.0.0.1 PORT=5274 ORIGIN=http://127.0.0.1:5274 node build/public)
 ```
 
 In another terminal, repeat the first [demo block](#run-locally) to set the environment. With Chrome installed, run the relevant suites in [frontend/tests/e2e](frontend/tests/e2e). The owner suite uses the test database and simulates sign-in.
