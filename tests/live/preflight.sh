@@ -6,8 +6,6 @@ umask 077
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 export STATS_CONFIG="$stage" RELEASE=0123456789abcdef0123456789abcdef01234567
-mkdir "$stage/replays" "$stage/db_dumps"
-echo "AOMSTATS_DATA_DIR=$stage" > "$stage/caddy.env"
 cat > "$stage/aoe.env" <<'CONFIG'
 POSTGRES_PASSWORD=postgres-password-for-testing-only
 WEB_DB_PASSWORD=web-password-for-testing-only

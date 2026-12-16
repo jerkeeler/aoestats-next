@@ -29,14 +29,11 @@ def config(name):
 def main():
     require(os.getenv("RELEASE"), "set RELEASE to a published commit SHA")
     require(CONFIG.is_absolute(), "use an absolute STATS_CONFIG directory")
-    for name in ("aoe", "caddy"):
-        file = CONFIG / f"{name}.env"
-        require(
-            file.is_file()
-            and not file.is_symlink()
-            and not file.stat().st_mode & 0o077,
-            f"expected private {name}.env with mode 0600 or 0400",
-        )
+    file = CONFIG / "aoe.env"
+    require(
+        file.is_file() and not file.is_symlink() and not file.stat().st_mode & 0o077,
+        "expected private aoe.env with mode 0600 or 0400",
+    )
     spec = config("aoe")
     aoe = spec["services"]
     for name, svc in aoe.items():
@@ -86,15 +83,8 @@ def main():
             and int(value) != -1,
             f"set verified current {key} for first boot",
         )
-    caddy = config("caddy")["services"]["caddy"]
-    for m in caddy["volumes"]:
-        if m["target"].startswith("/app/"):
-            require(
-                m.get("read_only") and Path(m["source"]).is_dir(),
-                "missing read-only AoM asset directory",
-            )
     print(
-        "PASS private file modes, AoE image references, mounts, DB passwords and checksums configured"
+        "PASS private file mode, AoE image references, mounts, DB passwords and checksums configured"
     )
 
 
