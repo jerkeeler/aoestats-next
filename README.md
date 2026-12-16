@@ -57,6 +57,8 @@ Open [the demo](http://127.0.0.1:5274/) and look for **Sample data**. Try [an El
 
 If you use a local proxy, set `AOE_DEV_HOST` in the ignored `frontend/.env.local` to allow one additional trusted hostname in Vite. Keep the demo on loopback. It uses the local PostgreSQL administrator account.
 
+After the first setup, `ops/develop` starts PostgreSQL and the site in one step. It listens on all interfaces for access over a private network such as Tailscale. Use it only on a network you trust. Extra arguments go to Vite.
+
 ### Reading a report
 
 - The rankings page starts on the latest published patch. Insights compares up to five patches ending at the selected release. Select a crest to follow a civilization. A civilization needs at least 50 distinct games in a frame to appear.
