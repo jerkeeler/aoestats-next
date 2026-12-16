@@ -100,7 +100,7 @@ In another terminal, repeat the first [demo block](#run-locally) to set the envi
  DATABASE_URL="${TEST_DATABASE_URL:?}" node tests/e2e/admin.cjs)
 ```
 
-For worker, SQL grant, queue or image changes, run `sh tests/live/run.sh` from the root. Docker may need registry access to build the images. The suite runs on an isolated network with [synthetic responses](tests/live/aoestats_provider.py) and removes its temporary stack and volumes. It covers retries, duplicate delivery, database permissions, public routes and weekly exports. Live session acceptance and renewal need a separate operational check.
+For worker, SQL grant, queue or image changes, run `sh tests/live/run.sh` from the root. Docker may need registry access to build the images. The suite runs on an isolated network with [synthetic responses](tests/live/aoestats_provider.py) and removes its temporary stack and volumes. It covers retries, duplicate delivery, database permissions, public routes and weekly exports. Live session acceptance and renewal need a separate operational check. For `ops/deploy` changes, run `sh tests/live/deploy.sh`. It needs no Docker and runs in CI.
 
 ### Register a civilization
 
@@ -194,7 +194,7 @@ mv ~/Library/LaunchAgents/io.aoestats.next.collect.plist ~/Library/Logs/
 
 ### Production and weekly downloads
 
-[GitHub Actions](.github/workflows/images.yml) builds and tests the web, owner and data images. Successful main pushes publish the tested set to GHCR as `sha-<full commit SHA>`. Deployment is a separate [operator action](docs/AGENT-ROLLOUT.md). The production wrapper adds the private provider overlay and `compose.caddy.yaml`, removing all three host bindings. Caddy routes administration to the owner container.
+[GitHub Actions](.github/workflows/images.yml) builds and tests the web, owner and data images. Successful main pushes publish the tested set to GHCR as `sha-<full commit SHA>`. Deployment is a separate operator action. On the server, `ops/deploy` releases the latest main commit and `ops/deploy <SHA>` releases or rolls back to an earlier one. See [routine releases](docs/AGENT-ROLLOUT.md#routine-releases). The production wrapper adds the private provider overlay and `compose.caddy.yaml`, removing all three host bindings. Caddy routes administration to the owner container.
 
 Celery Beat queues a weekly export on Sundays at 06:15 UTC for the previous Sunday through Saturday by match start time. Both Parquet files share a PostgreSQL snapshot. The maintenance worker publishes them to the persistent `weekly` volume and the website serves them at `/backups`. Preserve the volume across deployments and keep an independent copy. Only expose the public directory through `DUMP_DIR`. Never point it at a [private recovery archive](MIGRATION.md#backups-and-recovery).
 

@@ -1,0 +1,55 @@
+#!/bin/sh
+# Release a published main commit on the server: ops/deploy [SHA]. Defaults to the latest origin/main.
+# The body runs as one function because git checkout may replace this file while it runs.
+set -eu
+
+deploy() {
+  cd "$(dirname "$0")/.."
+  umask 077
+  export STATS_CONFIG="${STATS_CONFIG:-$(dirname "$PWD")/stats-config}"
+  lock=.git/deploy.lock
+  mkdir "$lock" 2>/dev/null || { echo "STOP another deploy holds $lock" >&2; exit 1; }
+  trap 'rmdir "$lock"' EXIT
+
+  if [ -n "$(git status --porcelain)" ]; then echo 'STOP the checkout has local changes' >&2; exit 1; fi
+  git fetch -q origin
+  release=$(git rev-parse --verify "${1:-origin/main}^{commit}")
+  # CI publishes images only for main pushes.
+  git merge-base --is-ancestor "$release" origin/main || { echo "STOP $release is not on origin/main" >&2; exit 1; }
+  if [ $# -eq 0 ]; then
+    git switch -q main
+    git merge -q --ff-only origin/main
+  else
+    git checkout -q --detach "$release"
+  fi
+  export RELEASE="$release"
+
+  # The owner site runs in the same project. Keep it on the same release when present.
+  stack=aoe
+  services='init web'
+  if [ -n "$(docker ps -aq --filter label=com.docker.compose.project=aoestats-next-prod \
+      --filter label=com.docker.compose.service=admin)" ]; then
+    stack=owner
+    services='init web admin'
+  fi
+  previous=$(docker inspect -f '{{.Config.Image}}' aoestats-next-prod-web-1 2>/dev/null || echo none)
+  previous=${previous##*:sha-}
+
+  python3 ops/check_topology.py --siblings
+  ops/preflight
+  # A missing tag means CI never published this commit. Stop before touching running services.
+  # shellcheck disable=SC2086
+  ops/stack "$stack" pull $services
+  ops/stack "$stack" up -d --no-build --pull never
+  ops/stack "$stack" ps -a
+
+  digests=$(for image in data web admin; do
+    docker image inspect -f '{{index .RepoDigests 0}}' "ghcr.io/jerkeeler/aoestats-next-$image:sha-$release" 2>/dev/null || true
+  done | tr '\n' ' ')
+  echo "$(date -u +%FT%TZ) $release previous=$previous $digests" >> "$STATS_CONFIG/deploys.log"
+  echo "Deployed $release. Roll back with: ops/deploy $previous"
+  ops/smoke aoe
+}
+
+deploy "$@"
+exit
