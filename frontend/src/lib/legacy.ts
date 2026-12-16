@@ -24,7 +24,7 @@ export function reduxStats(
 ) {
   return [
     {
-      patch: data.f.patch === 'all' ? null : Number(data.f.patch),
+      patch: !data.f.patch || data.f.patch === 'all' ? null : Number(data.f.patch),
       grouping: data.f.mode,
       elo_grouping: range,
       total_games: data.matches,

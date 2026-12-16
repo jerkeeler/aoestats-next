@@ -2,7 +2,7 @@
 
 aoestats-next is a statistics website (https://aoestats.io) for **Age of Empires II: Definitive Edition**. It turns ranked match results into civilization rankings, head-to-head records and charts of how pick rates and win rates change with each patch.
 
-For example, to see how the Britons fare against the Franks on Arabia, choose the map and read the matchup table. Narrow the results by game mode, patch or Elo, then copy the URL to share the same filters.
+For example, to see how the Britons fare against the Franks on Arabia, choose the map and read the matchup table. Narrow the results by game mode, patch or date range, and Elo. Copy the URL to share the same filters.
 
 You can [run the demo](#run-locally) and [contribute](#how-to-contribute) using generated matches. You don't need a game account, live credentials or the private match provider.
 
@@ -62,9 +62,12 @@ After the first setup, `ops/develop` starts PostgreSQL and the site in one step.
 ### Reading a report
 
 - The rankings page starts on the latest published patch. Insights compares up to five patches ending at the selected release. Select a crest to follow a civilization. A civilization needs at least 50 distinct games in a frame to appear.
-- Elo uses the average rating before the match. A range of 1000–1300 includes games above 1000 and up to and including 1300.
+- Choose **Date range** under **Patch or dates**. The range defaults to the last 180 days through today in UTC. Set both dates or use **Quick dates**. Last month selects the previous calendar month. Last 30 days includes today. Apply saves the actual dates in the URL, so opening a shared link later keeps the selection.
+- Try [monthly Britons rankings](http://127.0.0.1:5274/civs/britons?from=2025-02-01&to=2025-07-31&interval=month) in the demo or [watch the walkthrough](docs/time-ranges.mp4). Weeks start on the first date. Months, quarters and years follow the calendar. Only the selected days count. Rank changes compare the final two periods.
+- Elo uses the average rating before the match. A range of 1000–1300 includes games above 1000 and up to and including 1300. The win rate and pick rate charts share cutoffs at 1000, 1100, 1200, 1400 and 2000. Custom splits override them. Quick Elo keeps its own presets.
 - Map share counts games. Pick rate counts player selections. A team game contributes several pairs of opponents to the head-to-head table.
 - The homepage ticker counts all stored games across modes and patches. The rankings count games that meet the current filters and eligibility rules. The [stats API](http://127.0.0.1:5274/api/stats?min=1000&max=1300) accepts `mode`, `patch`, `map`, `mirrors`, `min`, `max` and `cuts`.
+- For a [date query](http://127.0.0.1:5274/api/stats?from=2025-01-01&to=2025-03-31&interval=week), replace `patch` with `from` and `to` (inclusive `YYYY-MM-DD`). Set `interval` to `week` (default), `month`, `quarter` or `year`. The API returns combined rows and the latest rank changes. It rejects mixed filters, invalid dates and selections over 520 periods with HTTP 400.
 
 The tournament pages and `/api-info` are accessible by direct URL even though they are absent from the navigation. Treat these routes as public. The API may change as the site evolves.
 
@@ -77,12 +80,23 @@ The tournament pages and `/api-info` are accessible by direct URL even though th
 
 ### Verification
 
+After `npm ci --ignore-scripts` in `frontend/`, install the Git hook once per checkout. Run both commands from the repository root.
+
+```sh
+uv run --project backend --locked pre-commit install
+uv run --project backend --locked pre-commit run --all-files
+```
+
+The hook runs Black on staged Python files and Prettier on staged JavaScript, TypeScript and Svelte files. If either formatter changes files, review and stage the edits before retrying the commit. GitHub Actions runs the same hooks on all tracked files and blocks image builds and publication until formatting passes.
+
 Run these commands from the root with the demo environment above. Stop the dev server before building. Python tests require a database ending in `_test`. The frontend checks cover both the public and owner route trees.
 
 ```sh
 (cd backend && DATABASE_URL="${TEST_DATABASE_URL:?}" uv run pytest)
-(cd frontend && npm test && npm run check && npm run build && npm run build:admin)
+(cd frontend && DEMO_DATABASE_URL="$DATABASE_URL" npm test && npm run check && npm run build && npm run build:admin)
 ```
+
+Use a fresh demo seed for date tests. Older fixtures lack match start times. Setting `DEMO_DATABASE_URL` enables the comparison between daily blocks and raw SQL. See the [performance benchmark](PERFORMANCE.md#daily-block-benchmark) for the separate 2.19-million-game test.
 
 For browser tests, start the built site against `aoe_demo` in the same shell.
 
@@ -94,13 +108,36 @@ In another terminal, repeat the first [demo block](#run-locally) to set the envi
 
 ```sh
 (cd frontend && export CHROME_CHANNEL=chrome DEMO_URL=http://127.0.0.1:5274
- for suite in controls patch-history map-matchup navigation ranked insights match-count public
+ for suite in controls patch-history time-range map-matchup navigation ranked insights match-count public
  do node "tests/e2e/$suite.cjs" || exit 1
  done
  DATABASE_URL="${TEST_DATABASE_URL:?}" node tests/e2e/admin.cjs)
 ```
 
 For worker, SQL grant, queue or image changes, run `sh tests/live/run.sh` from the root. Docker may need registry access to build the images. The suite runs on an isolated network with [synthetic responses](tests/live/aoestats_provider.py) and removes its temporary stack and volumes. It covers retries, duplicate delivery, database permissions, public routes and weekly exports. Live session acceptance and renewal need a separate operational check. For `ops/deploy` changes, run `sh tests/live/deploy.sh`. It needs no Docker and runs in CI.
+
+### Database migrations
+
+Define application tables, constraints and indexes in [SQLAlchemy Core](backend/aoestats/db/models.py). Commit an [Alembic revision](backend/migrations/versions) with each schema change. Keep PostgreSQL views and permissions in [access.sql](backend/aoestats/db/access.sql). The [Redux importer](MIGRATION.md) copies external schemas separately into `legacy`.
+
+Work in `backend/` with `DATABASE_URL` pointing at a disposable development database. Start at the current head, edit the model, then generate a revision.
+
+```sh
+uv run python -m aoestats.db.schema
+# Edit aoestats/db/models.py here.
+uv run alembic revision --autogenerate -m "Describe the schema change"
+```
+
+Review the generated upgrade and downgrade. Check renames, constraints, defaults, locks and any data backfill by hand. Keep historical revisions independent of future model changes. Test with representative data, including failure and retry. Use the previous revision ID when testing a downgrade. Revision `0001` protects adopted data by refusing to drop the baseline.
+
+```sh
+uv run alembic upgrade head
+uv run alembic current --check-heads
+uv run alembic check
+DATABASE_URL="${TEST_DATABASE_URL:?}" uv run pytest
+```
+
+The Alembic CLI changes the schema. The standalone schema command also syncs the civilization catalog and invalidates cached reports. Run it before starting standalone collectors. For a [server release](docs/AGENT-ROLLOUT.md#routine-releases), use `ops/deploy`. The init service also refreshes statistics and provisions views and grants in the same transaction.
 
 ### Register a civilization
 

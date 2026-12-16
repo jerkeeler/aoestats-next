@@ -17,7 +17,8 @@ const url = process.env.DEMO_URL || 'http://127.0.0.1:5374';
       await go('/');
       const spinner = p.locator('header [role=status][aria-label=Loading]');
       assert.equal(await spinner.count(), 0);
-      if (width === 1440) assert.match(await p.locator('.launch').innerText(), /Search civilizations and maps/);
+      if (width === 1440)
+        assert.match(await p.locator('.launch').innerText(), /Search civilizations and maps/);
       const coffee = p.locator('header').getByRole('link', { name: 'Buy me a coffee' });
       assert(await coffee.isVisible());
       assert.equal(await coffee.getAttribute('href'), 'https://ko-fi.com/C0C212ZC4M');
@@ -31,11 +32,17 @@ const url = process.env.DEMO_URL || 'http://127.0.0.1:5374';
       await p.locator('#rankings input[type=search]').fill('Britons');
       const count = await p.locator('#rankings tbody tr td').nth(1).innerText();
       let release;
-      const pending = new Promise((resolve) => { release = resolve; });
-      await p.route('**/civs/britons/__data.json*', async (route) => {
-        await pending;
-        await route.continue();
-      }, { times: 1 });
+      const pending = new Promise((resolve) => {
+        release = resolve;
+      });
+      await p.route(
+        '**/civs/britons/__data.json*',
+        async (route) => {
+          await pending;
+          await route.continue();
+        },
+        { times: 1 },
+      );
       const navigation = p.locator('#rankings a').first().click();
       try {
         await spinner.waitFor({ state: 'visible' });
@@ -47,7 +54,10 @@ const url = process.env.DEMO_URL || 'http://127.0.0.1:5374';
       await spinner.waitFor({ state: 'detached' });
       await p.waitForURL('**/civs/britons?patch=' + active);
       assert.equal(await p.locator('.total strong').innerText(), count);
-      assert.equal(await p.getByRole('link', { name: '95% confidence interval' }).getAttribute('href'), '/faq#confidence');
+      assert.equal(
+        await p.getByRole('link', { name: '95% confidence interval' }).getAttribute('href'),
+        '/faq#confidence',
+      );
       if (width === 390) await p.locator('.mobile-filter').click();
       assert.equal(await p.locator('input[name=cuts]').count(), 0);
       await p.locator('[name=mirrors]').check();

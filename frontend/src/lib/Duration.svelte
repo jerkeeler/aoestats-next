@@ -2,12 +2,8 @@
   import { durationBins } from './duration';
   import { band } from './filters';
   import type { Row } from './server/stats';
-  let {
-    rows,
-    cuts,
-    edges,
-    showRate,
-  }: { rows: Row[]; cuts: number[]; edges: number[]; showRate: boolean } = $props();
+  let { rows, cuts, edges, showRate }: { rows: Row[]; cuts: number[]; edges: number[]; showRate: boolean } =
+    $props();
   let bucket = $state(-1),
     hover = $state(-1);
   let series = $derived(durationBins(rows, edges, bucket));

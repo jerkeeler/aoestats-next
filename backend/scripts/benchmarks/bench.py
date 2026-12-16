@@ -2,13 +2,12 @@ import statistics
 import time
 
 from aoestats.db.connection import engine
-from aoestats.db.summary import refresh, setup
+from aoestats.db.summary import refresh
 
 db = engine()
 assert db.url.database.endswith("_bench")
 with db.begin() as c:
     c.exec_driver_sql("set local work_mem='96MB'")
-    setup(c)
     if not c.exec_driver_sql("select exists(select from stats_state)").scalar():
         start = time.perf_counter()
         refresh(c, True)

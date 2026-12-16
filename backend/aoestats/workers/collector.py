@@ -12,7 +12,6 @@ import sqlalchemy as sa
 from aoestats.db.connection import engine
 from aoestats.db.models import raw
 from aoestats.db.ranked import refresh_modes
-from aoestats.db.schema import init
 from aoestats.db.summary import refresh
 from aoestats.integrations.relic import client as relic
 from aoestats.matches.catalog import is_ranked
@@ -20,18 +19,6 @@ from aoestats.matches.ingest import ingest
 from aoestats.workers.match_count import publish_match_count
 
 LADDERS = [int(n) for n in os.getenv("LADDERS", "3,4,13,14,1,2,15,16").split(",")]
-
-
-def setup(c):
-    if not c.exec_driver_sql(
-        """select to_regclass('public.stats_state') is not null
-        and to_regclass('public.poll_cursor') is not null
-        and to_regclass('public.poll_page') is not null
-        and exists(select from pg_attribute where attrelid=to_regclass('public.game')
-            and attname='gamemod_id' and not attisdropped)"""
-    ).scalar():
-        init(c)
-    refresh(c)
 
 
 def cycle(db, client, pages):
@@ -71,8 +58,10 @@ def cycle(db, client, pages):
             with db.connect() as c:
                 known = dict(
                     c.execute(
-                        sa.text("""select profile,changed from poll_cursor
-                    where ladder=:l and profile=any(:p) and checked>now()-interval '24 hours'"""),
+                        sa.text(
+                            """select profile,changed from poll_cursor
+                    where ladder=:l and profile=any(:p) and checked>now()-interval '24 hours'"""
+                        ),
                         {"l": ladder, "p": list(profiles)},
                     ).all()
                 )
@@ -101,8 +90,10 @@ def cycle(db, client, pages):
                     for p in ids:
                         if p in seen:
                             c.execute(
-                                sa.text("""insert into poll_cursor(ladder,profile,changed) values(:l,:p,:d)
-                            on conflict(ladder,profile) do update set checked=now(),changed=excluded.changed"""),
+                                sa.text(
+                                    """insert into poll_cursor(ladder,profile,changed) values(:l,:p,:d)
+                            on conflict(ladder,profile) do update set checked=now(),changed=excluded.changed"""
+                                ),
                                 {"l": ladder, "p": p, "d": profiles[p]},
                             )
             next_start = (
@@ -151,7 +142,7 @@ def run(db, pages, once):
             return {"already_running": 1}
         lock.commit()
         with db.begin() as c:
-            setup(c)
+            refresh(c)
         while True:
             start = time.monotonic()
             try:

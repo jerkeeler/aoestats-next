@@ -4,6 +4,8 @@ WORKDIR /app
 RUN install -d -m 0755 -o 10001 -g 10001 /exports
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev
+COPY alembic.ini ./
+COPY migrations/ migrations/
 COPY aoestats/ aoestats/
 COPY scripts/ scripts/
 ENV PYTHONDONTWRITEBYTECODE=1

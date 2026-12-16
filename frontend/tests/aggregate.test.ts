@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { filters } from '../src/lib/filters';
+import { chartBands, filters } from '../src/lib/filters';
 import { aggregate } from '../src/lib/server/aggregate';
 
 // Two teammates share one civilization. The other team picked two different ones.
@@ -51,7 +51,11 @@ test('exact Elo cutoffs, team pairings, repeated picks, unknown civs and mirrors
 test('comparison patches count distinct games even with repeated teammates and multiple blocks', () => {
   const f = filters(new URLSearchParams('patch=3'));
   const { trends, matches } = aggregate([block, block], catalog, {
-    page: 'insights', detail: '', f, recent: ['3', '2'], eloBands: [],
+    page: 'insights',
+    detail: '',
+    f,
+    recent: ['3', '2'],
+    eloBands: [],
   });
   expect(matches).toBe(0);
   expect(trends.find((r) => r.name === 'britons')).toMatchObject({ patch: '2', games: 10, picks: 20 });
@@ -70,4 +74,39 @@ test('detail pages bin game length into 5-minute rows', () => {
   // Each fixture game lasts 650.5 seconds, just under 11 minutes.
   expect(new Set(rows.duration.map((r) => r.name))).toEqual(new Set(['10–15 min']));
   expect(rows.duration.reduce((sum, r) => sum + r.games, 0)).toBe(3);
+});
+
+test('one week can combine patches, repeated picks and the 2000 boundary', () => {
+  const f = filters(new URLSearchParams('from=1970-01-01&to=1970-01-14&interval=week'));
+  const blocks = [
+    { ...block, day: 0, data: game(2000, 0) },
+    { ...block, day: 6, patch: '3', data: game(2001, 1) },
+    { ...block, day: 7, patch: 'Unassigned', data: game(2200, 1) },
+  ];
+  const selection = {
+    page: 'civs',
+    detail: 'britons',
+    f,
+    recent: ['1970-01-08', '1970-01-01'],
+    eloBands: chartBands,
+  };
+  const { rows, detailStats } = aggregate(blocks, catalog, selection);
+  expect(chartBands).toEqual([1000, 1100, 1200, 1400, 2000]);
+  expect(rows.rating).toMatchObject([
+    { bucket: 4, picks: 2 },
+    { bucket: 5, picks: 4 },
+  ]);
+  expect(rows.patches).toMatchObject([
+    { name: '1970-01-01', picks: 4, rank: 1, rate: 100, share: 50 },
+    { name: '1970-01-08', picks: 2, rank: 1, rate: 100, share: 50 },
+  ]);
+  expect(detailStats).toMatchObject({ picks: 6, total: 12, movement: { change: 0 } });
+  const map = aggregate(blocks, catalog, { ...selection, page: 'maps', detail: 'arabia' });
+  expect(map.detailStats).toMatchObject({ games: 2, total: 3 });
+  expect(map.rows.civs[0].movement).toMatchObject({ previous: '1970-01-01', patch: '1970-01-08' });
+  const insights = aggregate(blocks, catalog, { ...selection, page: 'insights', detail: '' });
+  expect(insights.trends.filter((row) => row.name === 'britons')).toMatchObject([
+    { games: 2, picks: 4 },
+    { games: 1, picks: 2 },
+  ]);
 });

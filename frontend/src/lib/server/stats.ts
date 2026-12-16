@@ -8,7 +8,8 @@ import { DATABASE_URL } from '$app/env/private';
 import { error } from '@sveltejs/kit';
 import { civProfile, rankRows, type DetailStats, type Movement } from '../ranked';
 import { comparisonWindow } from '../insightSeries';
-import { filters, dimensions } from '../filters';
+import { timeFrames } from '../time';
+import { chartBands, filters, dimensions } from '../filters';
 
 export async function statsReady() {
   const result = await db.query('select 1 from stats_state limit 1');
@@ -114,7 +115,7 @@ export async function report(path: string, q: URLSearchParams) {
   const state = ranked
     ? (
         await db.query(
-          "select version,game_count as count,to_jsonb(s)->'ranked_modes' as modes from stats_state s",
+          "select version,game_count as count,to_jsonb(s)->'ranked_modes' as modes,to_jsonb(s)->'ranked_days' as days from stats_state s",
         )
       ).rows[0]
     : undefined;
@@ -128,10 +129,11 @@ export async function report(path: string, q: URLSearchParams) {
     warning = (e as Error).message;
     f = filters(new URLSearchParams());
   }
-  if (!f.patch) f.patch = history ? 'all' : patches[0] || 'all';
+  if (!f.range && !f.patch) f.patch = history ? 'all' : patches[0] || 'all';
   if (!q.has('mode') && !modes.includes(f.mode)) f.mode = modes[0] || f.mode;
   if (ranked && modes.length && !modes.includes(f.mode)) error(400, 'Unknown ranked mode');
-  const recent = comparisonWindow(patches, f.patch);
+  const periods = f.range ? timeFrames(f.range) : [];
+  const recent = f.range ? periods.slice().reverse() : comparisonWindow(patches, f.patch);
   const changes =
     page === 'changelog'
       ? (
@@ -153,7 +155,7 @@ export async function report(path: string, q: URLSearchParams) {
             ]),
           ].sort((a, b) => a.localeCompare(b))
         : [],
-    eloBands: f.cuts.length ? f.cuts : [800, 1000, 1200, 1400, 1600, 1800],
+    eloBands: f.cuts.length ? f.cuts : chartBands,
     pairs: [] as Pair[],
     trends: [] as InsightRow[],
     drafts: [] as { name: string; picks: number; bans: number; first_picks: number }[],
@@ -164,7 +166,8 @@ export async function report(path: string, q: URLSearchParams) {
     detail,
     ranked,
     patches,
-    history: history ? calendar.filter((p) => recent.includes(p.number)).reverse() : [],
+    periods,
+    history: history && !f.range ? calendar.filter((p) => recent.includes(p.number)).reverse() : [],
     modes,
     f,
     warning,
@@ -175,8 +178,8 @@ export async function report(path: string, q: URLSearchParams) {
     series: [] as { series: string; stage: string; map: string; winners: string; losers: string }[],
   };
   if (info || page === 'tournaments' || warning) return result;
-  if (ranked && f.patch !== 'all' && !patches.includes(f.patch)) error(400, 'Invalid patch');
-  if (state?.modes && version && state.count != null) {
+  if (ranked && !f.range && f.patch !== 'all' && !patches.includes(f.patch)) error(400, 'Invalid patch');
+  if (state?.modes && (!f.range || state.days) && version && state.count != null) {
     const data = await rankedReport(version, { page, detail, f, recent, eloBands: result.eloBands });
     if (data) return { ...result, ...data };
   }
@@ -187,7 +190,7 @@ export async function report(path: string, q: URLSearchParams) {
   }
   const clauses = [];
   // Older summaries lack duration totals until the first upgraded refresh.
-  const fast = ranked && version && state.count != null && !detail && !f.map;
+  const fast = ranked && !f.range && version && state.count != null && !detail && !f.map;
   let mapTotal = 0;
   const eligibility = fast ? [] : ['size>1', 'seconds between 300 and 10800'];
   if (slug) {
@@ -211,7 +214,12 @@ export async function report(path: string, q: URLSearchParams) {
       'mode=' + bind(f.mode),
     );
     clauses.push('(g.patch is null or exists(select from patch p where p.number=g.patch and published))');
-    if (f.patch !== 'all') {
+    if (f.range) {
+      clauses.push(
+        'g.started>=' + bind(f.range.from + 'T00:00:00Z'),
+        'g.started<' + bind(f.range.to + 'T00:00:00Z') + "::timestamptz + interval '24 hours'",
+      );
+    } else if (f.patch !== 'all') {
       clauses.push('g.patch=' + bind(Number(f.patch)));
     }
     if (!f.mirrors) clauses.push('not mirror');
@@ -220,11 +228,12 @@ export async function report(path: string, q: URLSearchParams) {
     if (page === 'maps' && detail) {
       // The selected map is the numerator. All maps in this ladder, patch and
       // rating range form the denominator, even if the same map is in the URL.
-      const conditions = version ? clauses.filter((c) => !eligibility.includes(c)) : clauses;
-      const totalSQL = version
-        ? "select coalesce(sum(games),0)::int n from elo_stats g where kind='maps' and " +
-          conditions.join(' and ')
-        : 'select count(*)::int n from game g where ' + conditions.join(' and ');
+      const conditions = version && !f.range ? clauses.filter((c) => !eligibility.includes(c)) : clauses;
+      const totalSQL =
+        version && !f.range
+          ? "select coalesce(sum(games),0)::int n from elo_stats g where kind='maps' and " +
+            conditions.join(' and ')
+          : 'select count(*)::int n from game g where ' + conditions.join(' and ');
       mapTotal = await cached(
         version,
         [totalSQL, args],
@@ -287,14 +296,14 @@ export async function report(path: string, q: URLSearchParams) {
         : page === 'insights'
           ? ['civs']
           : [page];
-  if (page === 'insights') result.trends = await insightRows(db, version, f, patches);
+  if (page === 'insights') result.trends = await insightRows(db, version, f, recent);
   const releases = recent.slice(0, 2);
   async function rankTable() {
     const rows = result.rows.civs;
     if (!ranked || !rows || page === 'insights') return;
     const prior =
       releases.length === 2
-        ? await insightRows(db, version, { ...f, map: page === 'maps' ? detail : f.map }, patches, releases)
+        ? await insightRows(db, version, { ...f, map: page === 'maps' ? detail : f.map }, releases)
         : [];
     rankRows(rows, prior, releases);
   }
@@ -351,10 +360,9 @@ export async function report(path: string, q: URLSearchParams) {
         db,
         version,
         { ...f, cuts: result.eloBands },
-        patches,
         f.patch === 'all' ? [...patches, 'Unassigned'] : recent,
       );
-      const profile = civProfile(data, detail, f.patch, recent, mean, f.cuts.length > 0);
+      const profile = civProfile(data, detail, f.patch || 'all', recent, mean, f.cuts.length > 0);
       if (profile) {
         result.detailStats = profile.detailStats;
         result.rows.patches = profile.patches;

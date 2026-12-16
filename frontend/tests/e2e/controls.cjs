@@ -70,7 +70,11 @@ const { chromium } = require('playwright'),
       await p.getByLabel('Matrix size').selectOption({ label: 'All civilizations' });
       const order = await grid.locator('tbody th a').allTextContents();
       await p.getByLabel('Focus civilization').selectOption('britons');
-      await p.locator('.duel').getByText(/Britons/).first().waitFor();
+      await p
+        .locator('.duel')
+        .getByText(/Britons/)
+        .first()
+        .waitFor();
       assert.deepEqual(await grid.locator('tbody th a').allTextContents(), order);
       await grid.locator('button').first().focus();
       await p.keyboard.press('ArrowRight');
@@ -99,13 +103,18 @@ const { chromium } = require('playwright'),
       assert.equal(await p.locator('.duration .plot button').count(), 5);
       await p.locator('.duration .plot button').nth(2).click();
       assert.match(await p.locator('.duration .readout').innerText(), /40–50/);
-      if (width === 390 && !(await p.locator('.apply').isVisible())) await p.locator('.mobile-filter').click();
+      if (width === 390 && !(await p.locator('.apply').isVisible()))
+        await p.locator('.mobile-filter').click();
       await p.getByLabel('Up to').fill('800');
       await p.locator('.apply').click();
       await p.getByRole('alert').waitFor();
       await p.getByText('Reset', { exact: true }).click();
       await p.waitForURL('**/civs/britons');
-      assert.deepEqual(await p.locator('header nav a').allInnerTexts(), ['Civilizations', 'Maps', 'Insights']);
+      assert.deepEqual(await p.locator('header nav a').allInnerTexts(), [
+        'Civilizations',
+        'Maps',
+        'Insights',
+      ]);
       await p.locator('header nav a[href^="/maps"]').click();
       await p.locator('a[href^="/maps/arabia"]').first().click();
       await p.waitForURL('**/maps/arabia?patch=all');

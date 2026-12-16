@@ -4,16 +4,21 @@
   import { band } from './filters';
   import { followPatch, patchHistory, type Release } from './history';
   import type { Row } from './server/stats';
-  let { calendar, rows, cuts, patch }: { calendar: Release[]; rows: Row[]; cuts: number[]; patch: string } =
-    $props();
+  let {
+    calendar,
+    rows,
+    cuts,
+    patch,
+    interval = 'patch',
+  }: { interval?: string; calendar: Release[]; rows: Row[]; cuts: number[]; patch: string } = $props();
   let bucket = $state(-1),
     focus = $state(-1);
   let compare = $state(true);
-  let visible = $derived(patch === 'all' || compare ? calendar : calendar.slice(-1));
+  let visible = $derived(!patch || patch === 'all' || compare ? calendar : calendar.slice(-1));
   let series = $derived(patchHistory(visible, rows, bucket));
   let points = $derived(series.points);
   let latest = $derived(points.findLastIndex((p) => p.picks > 0));
-  let initial = $derived(patch === 'all' ? latest : points.length - 1);
+  let initial = $derived(!patch || patch === 'all' ? latest : points.length - 1);
   let index = $derived(focus >= 0 && focus < points.length ? focus : initial);
   let current = $derived(points[index]);
   let previous = $derived(points[index - 1]);
@@ -35,8 +40,11 @@
 
 <section class="panel history" id="history">
   <div class="bar">
-    <h2>Win rate by patch</h2>
-    {#if patch !== 'all'}
+    <h2>Win rate by {interval}</h2>
+    {#if !patch}<span>
+        {calendar.length}
+        {calendar.length === 1 ? 'period' : 'periods'} · UTC
+      </span>{:else if patch !== 'all'}
       {#if calendar.length > 1}
         <label class="check">
           <input type="checkbox" bind:checked={compare} onchange={() => (focus = -1)} />
@@ -49,7 +57,7 @@
     {/if}
     {#if cuts.length}
       <select
-        aria-label="Patch history Elo"
+        aria-label={patch ? 'Patch history Elo' : 'Date history Elo'}
         bind:value={bucket}
         onchange={() => (focus = -1)}
       >
@@ -60,12 +68,12 @@
   </div>
   {#if latest >= 0}
     <div class="readout">
-      <b>Patch {current.label}</b>
+      <b>{patch ? 'Patch ' : ''}{current.label}</b>
       {#if current.released}<time datetime={current.released}>{current.released}</time>{/if}
       {#if current.rate !== null}
         <strong>{current.rate.toFixed(1)}%</strong>
         {#if change !== null}<span class:negative={change < 0}>
-            {change > 0 ? '+' : ''}{change.toFixed(1)} pp vs previous patch
+            {change > 0 ? '+' : ''}{change.toFixed(1)} pp vs previous {patch ? 'patch' : 'period'}
           </span>{/if}
         <small>
           {current.wins.toLocaleString('en-US')}W · {(current.picks - current.wins).toLocaleString('en-US')}L
@@ -104,14 +112,16 @@
               onclick={() => (focus = i)}
               onmousemove={() => (focus = i)}
               title={p.label}
-              aria-label="Patch {p.label}, {p.rate === null
+              aria-label="{patch ? 'Patch ' : ''}{p.label}, {p.rate === null
                 ? 'no picks'
                 : p.rate.toFixed(1) + '% wins, ' + p.picks + (p.picks === 1 ? ' pick' : ' picks')}"
             >
               {#if p.rate !== null}
                 <em class:thin={p.picks < 20} style:top={y(p.rate) + '%'}></em>
               {:else}<span>–</span>{/if}
-              <small class:sparse={points.length > 4 && (points.length - 1 - i) % 3 !== 0}>{p.number}</small>
+              <small class:sparse={points.length > 4 && (points.length - 1 - i) % 3 !== 0}>
+                {p.tick ?? p.number}
+              </small>
             </button>
           {/each}
         </div>
@@ -122,7 +132,7 @@
         · Gaps indicate no picks{/if}
     </p>
   {:else if !series.unassigned}
-    <p>No picks in this Elo band for the displayed patches.</p>
+    <p>No picks in this Elo band for this selection.</p>
   {/if}
   {#if series.unassigned}
     <p>
@@ -135,8 +145,8 @@
 </section>
 {#if latest >= 0}
   <div class="companion">
-    <PatchMetric {points} metric="rank" active={index} focus={(i) => (focus = i)} />
-    <PatchMetric {points} metric="share" active={index} focus={(i) => (focus = i)} />
+    <PatchMetric {points} {interval} metric="rank" active={index} focus={(i) => (focus = i)} />
+    <PatchMetric {points} {interval} metric="share" active={index} focus={(i) => (focus = i)} />
   </div>
 {/if}
 
@@ -285,6 +295,7 @@
     box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 22%, transparent);
   }
   button small {
+    white-space: nowrap;
     top: calc(100% + 18px);
     font-size: 12px;
   }

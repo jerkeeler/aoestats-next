@@ -56,10 +56,13 @@ const assert = require('node:assert/strict');
       const table = p.locator('#rankings');
       const verifyMatrix = async (expected) => {
         for (const group of ['thead', 'tbody']) {
-          const axis = await p.locator('.matrix ' + group + ' th a').evaluateAll((links) =>
-            links.map((a) => decodeURIComponent(a.pathname.split('/').pop())),
+          const axis = await p
+            .locator('.matrix ' + group + ' th a')
+            .evaluateAll((links) => links.map((a) => decodeURIComponent(a.pathname.split('/').pop())));
+          assert.deepEqual(
+            axis,
+            expected.map((r) => r.name),
           );
-          assert.deepEqual(axis, expected.map((r) => r.name));
         }
       };
       await go('/');

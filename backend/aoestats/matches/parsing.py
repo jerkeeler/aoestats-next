@@ -51,9 +51,11 @@ def parse(m):
     return {
         "id": gid,
         "mode": mode,
-        "gamemod_id": int(m["gamemod_id"])
-        if re.fullmatch(r"[1-9][0-9]{0,8}", str(m.get("gamemod_id")))
-        else None,
+        "gamemod_id": (
+            int(m["gamemod_id"])
+            if re.fullmatch(r"[1-9][0-9]{0,8}", str(m.get("gamemod_id")))
+            else None
+        ),
         "started": start,
         "seconds": (m["completiontime"] - m["startgametime"]) * speed,
         "elo": sum(p["rating"] for p in players) / len(players),

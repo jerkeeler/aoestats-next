@@ -20,6 +20,17 @@ const { chromium } = require('playwright');
     '/?mode=team_random_map&patch=all&cuts=601,701,801,901,1001,1101,1201,1301,1401,1501,1601,1701',
   ];
   try {
+    const { PERF_FROM: from, PERF_TO: to } = process.env;
+    if (from || to) {
+      assert(from && to, 'Provide both PERF_FROM and PERF_TO with games on the default ladder');
+      const dates = new URLSearchParams({ from, to });
+      routes.push(
+        '/?' + dates + '&interval=month',
+        '/civs/britons?' + dates + '&interval=week',
+        '/maps/arabia?' + dates + '&interval=quarter',
+        '/insights?' + dates + '&interval=week',
+      );
+    }
     for (const route of routes) {
       const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
       const errors = [];
@@ -27,6 +38,11 @@ const { chromium } = require('playwright');
       const response = await page.goto(origin + route, { waitUntil: 'load' });
       assert.equal(response.status(), 200);
       await page.locator(route.startsWith('/insights') ? '.insights' : '#rankings').waitFor();
+      if (route.includes('interval=')) {
+        const query = new URL(origin + route).searchParams;
+        for (const key of ['from', 'to', 'interval'])
+          assert.equal(await page.locator(`[name="${key}"]`).inputValue(), query.get(key));
+      }
       if (route === '/' || route.startsWith('/?'))
         assert((await page.locator('.matrix [data-pos]').count()) > 0);
       await page.waitForFunction(() => performance.getEntriesByName('first-contentful-paint').length > 0);

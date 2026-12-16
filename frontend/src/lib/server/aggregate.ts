@@ -1,10 +1,11 @@
 import type { filters } from '../filters';
+import { epochDay } from '../time';
 import type { InsightRow } from '../insightSeries';
 import { BIN_NAMES, BIN_SECONDS } from '../duration';
 import { civProfile, rankRows, type DetailStats } from '../ranked';
 import type { Pair, Row } from './stats';
 
-export type Block = { patch: string; maps: string[]; civs: string[]; data: Buffer };
+export type Block = { patch: string; day?: number; maps: string[]; civs: string[]; data: Buffer };
 export type Selection = {
   page: string;
   detail: string;
@@ -71,12 +72,24 @@ export function aggregate(blocks: Block[], catalog: Map<string, string>, selecti
   const selectedMap = mapDetail ? detail : f.map;
   const showCivs = !profile && (page !== 'maps' || mapDetail);
   const showMaps = !mapDetail && page !== 'insights';
-  const summaryMaps = showMaps && !detail && !f.map;
+  const summaryMaps = showMaps && !detail && !f.map && !f.range;
   const releases = recent.slice(0, 2);
   const compare = profile || page === 'insights' ? recent : releases;
-  const slug = (id: string) => catalog.get(id) ?? 'unknown-' + id;
-  const names = [...new Set(blocks.flatMap((b) => b.civs.map(slug)))];
-  const maps = [...new Set(blocks.flatMap((b) => b.maps))];
+  const days = f.range ? recent.map(epochDay) : null;
+  const civIds = new Map<string, number>();
+  const mapIds = new Map<string, number>();
+  function intern(ids: Map<string, number>, key: string) {
+    const id = ids.get(key) ?? ids.size;
+    if (id === ids.size) ids.set(key, id);
+    return id;
+  }
+  const indexes = blocks.map((block) => ({
+    civIndex: block.civs.map((id) => intern(civIds, catalog.get(id) ?? 'unknown-' + id)),
+    mapIndex: block.maps.map((name) => intern(mapIds, name)),
+  }));
+  const names = [...civIds.keys()];
+  const maps = [...mapIds.keys()];
+  const selectedMapIndex = maps.indexOf(selectedMap);
   const target = names.indexOf(detail);
   const width = names.length;
   const bands = f.cuts.length + 1;
@@ -92,14 +105,15 @@ export function aggregate(blocks: Block[], catalog: Map<string, string>, selecti
     mapTotal = 0,
     secondsSum = 0,
     selections = 0;
-  for (const { patch, maps: mapKeys, civs: civKeys, data } of blocks) {
-    const current = f.patch === 'all' || f.patch === patch;
-    const trends = (profile && f.patch === 'all') || ((showCivs || profile) && compare.includes(patch));
+  for (const [index, { patch, day, data }] of blocks.entries()) {
+    const { mapIndex, civIndex } = indexes[index];
+    // The reader already restricted blocks to the inclusive date range.
+    const frame = days ? recent[days.findIndex((start) => start <= day!)] : patch;
+    const current = !!f.range || f.patch === 'all' || f.patch === patch;
+    const trends = (profile && current) || ((showCivs || profile) && compare.includes(frame));
     if (!current && !trends) continue;
-    const points = history.get(patch) ?? [];
-    if (trends) history.set(patch, points);
-    const mapIndex = mapKeys.map((m) => maps.indexOf(m));
-    const civIndex = civKeys.map((id) => names.indexOf(slug(id)));
+    const points = history.get(frame) ?? [];
+    if (trends) history.set(frame, points);
     // See ranked.py. Skip an entire game before touching seats when possible.
     const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
     for (let offset = 0; offset < data.length;) {
@@ -117,11 +131,19 @@ export function aggregate(blocks: Block[], catalog: Map<string, string>, selecti
       )
         continue;
       if (current) mapTotal++;
-      if (selectedMap && maps[map] !== selectedMap) continue;
+      if (selectedMap && map !== selectedMapIndex) continue;
       const band = bucket(elo, f.cuts);
       const samples = trends ? (points[profile ? bucket(elo, eloBands) : band] ??= []) : undefined;
       // Comparison patches also include games outside the selected match count.
       if (samples) sampleGame++;
+      if (summaryMaps && current) {
+        // Summary maps store one duration per game and one pick per seat.
+        const counts = ((mapRows[band] ??= [])[map] ??= new Count());
+        counts.games++;
+        counts.picks += size;
+        counts.wins += Math.floor(size / 2);
+        counts.seconds += seconds;
+      }
       let selected = false;
       for (let i = start; i < offset; i += 4) {
         const civ = civIndex[view.getUint16(i)];
@@ -137,18 +159,8 @@ export function aggregate(blocks: Block[], catalog: Map<string, string>, selecti
           secondsSum += seconds;
           selections++;
         }
-        if (showMaps) {
-          const counts = ((mapRows[band] ??= [])[map] ??= new Count());
-          // The summary stores one duration per game. Detail and filtered
-          // queries average over the selected seats.
-          if (!summaryMaps) counts.add(matches, won, seconds);
-          else if (i === start) {
-            counts.games++;
-            counts.picks += size;
-            counts.wins += Math.floor(size / 2);
-            counts.seconds += seconds;
-          }
-        }
+        if (showMaps && !summaryMaps)
+          ((mapRows[band] ??= [])[map] ??= new Count()).add(matches, won, seconds);
         if (matrix || profile) {
           const team = data[i + 2];
           for (let j = start; j < offset; j += 4) {
@@ -188,14 +200,20 @@ export function aggregate(blocks: Block[], catalog: Map<string, string>, selecti
   if (civs.length) rows.civs = table('civs', names, civs);
   if (mapRows.length) rows.maps = table('maps', maps, mapRows);
   if (opponents.length) rows.opponent = table('opponent', names, opponents);
-  if (duration.length)
-    rows.duration = table('duration', BIN_NAMES, duration);
+  if (duration.length) rows.duration = table('duration', BIN_NAMES, duration);
   if (rows.civs && page !== 'insights') rankRows(rows.civs, samples, releases);
   let detailStats: DetailStats | null = null;
   if (mapDetail && matches)
     detailStats = { kind: 'maps', games: matches, total: mapTotal, share: (100 * matches) / mapTotal };
   if (profile && matches) {
-    const result = civProfile(samples, detail, f.patch, recent, secondsSum / selections, !!f.cuts.length);
+    const result = civProfile(
+      samples,
+      detail,
+      f.patch || 'all',
+      recent,
+      secondsSum / selections,
+      !!f.cuts.length,
+    );
     if (result) {
       detailStats = result.detailStats;
       rows.patches = result.patches;

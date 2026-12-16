@@ -14,6 +14,8 @@
   import { durationEdges } from '../../lib/duration';
   import DetailSummary from '../../lib/DetailSummary.svelte';
   import Highlights from '../../lib/Highlights.svelte';
+  import PeriodFilter from '../../lib/PeriodFilter.svelte';
+  import { periodLabel, periodTick } from '../../lib/time';
   import PatchHistory from '../../lib/PatchHistory.svelte';
   import Insights from '../../lib/Insights.svelte';
   import Search from '../../lib/Search.svelte';
@@ -186,6 +188,13 @@
     <Backups weeks={data.weeks} />
   {:else if data.page === 'faq'}
     <section class="panel prose">
+      <h2>How do date ranges work?</h2>
+      <p>
+        Choose Date range under Patch or dates. The default range covers the last 180 days through today. Both
+        dates include the full UTC day a match started. Weeks begin on the first selected date. Months,
+        quarters and years follow the calendar. The first and last periods include only the dates you
+        selected. Rank changes compare the final two periods.
+      </p>
       <h2>Which patch is live?</h2>
       {#if data.site.releases.length}<PatchNews releases={data.site.releases.slice(0, 3)} full />
         {#if data.site.releases.length > 3}
@@ -227,15 +236,16 @@
       </p>
       <h2 id="confidence">What does the 95% confidence interval mean?</h2>
       <p>
-        In Win rate by Elo, the dot is the observed win rate. The line shows a range of plausible win rates.
-        A wider line means more uncertainty, often because fewer games were played.
+        In Win rate by Elo, the dot is the observed win rate. The line shows a range of plausible win rates. A
+        wider line means more uncertainty, often because fewer games were played.
       </p>
       <p>
-        We use the <a href="https://www.itl.nist.gov/div898/handbook/prc/section2/prc241.htm">Wilson score method</a>.
-        For example, 50 wins in 100 picks gives a win rate of 50% and a 95% confidence interval of about
+        We use the <a href="https://www.itl.nist.gov/div898/handbook/prc/section2/prc241.htm">
+          Wilson score method
+        </a>. For example, 50 wins in 100 picks gives a win rate of 50% and a 95% confidence interval of about
         40.4% to 59.6%. If we repeated the sampling many times with independent picks, about 95% of the
-        intervals would contain the true win rate. Teammates share outcomes and players can appear more
-        than once, so the chart may understate uncertainty.
+        intervals would contain the true win rate. Teammates share outcomes and players can appear more than
+        once, so the chart may understate uncertainty.
       </p>
       <h2>Why does a civilization say Unknown?</h2>
       <p>We keep the original ID until we can match it to a name. Earlier games update automatically.</p>
@@ -243,10 +253,16 @@
   {:else if data.page === 'api-info'}
     <section class="panel prose">
       <h2>Ranked statistics</h2>
-      <p>GET <a data-sveltekit-reload href="/api/stats?min=800&cuts=1200,1600">/api/stats?min=800&amp;cuts=1200,1600</a></p>
       <p>
-        Use mode, patch, map, min, max and mirrors. The API also accepts optional cuts. The response includes match
-        count, applied filters and rows by civilization and map. Buckets start at zero.
+        GET <a data-sveltekit-reload href="/api/stats?min=800&cuts=1200,1600">
+          /api/stats?min=800&amp;cuts=1200,1600
+        </a>
+      </p>
+      <p>
+        Use mode, map, min, max and mirrors. Choose a patch or supply both from and to as inclusive UTC dates
+        (YYYY-MM-DD). The optional interval accepts week (default), month, quarter or year. The API also
+        accepts optional cuts. The response includes match count, applied filters and rows by civilization and
+        map. Buckets start at zero.
       </p>
     </section>
   {:else if data.page === 'changelog'}
@@ -274,13 +290,8 @@
                 </option>{/each}
             </select>
           </label>
-          <label class="patch-filter">
-            Patch<select name="patch">
-              <option value="all" selected={f.patch === 'all'}>
-                All patches
-              </option>{#each data.patches as num}<option value={num} selected={f.patch === num}>{patchName(num)}</option>{/each}
-            </select>
-          </label>
+          <PeriodFilter patch={f.patch} patches={data.patches} range={f.range} {patchName} />
+          {#if f.cuts.length}<input type="hidden" name="cuts" value={f.cuts.join(',')} />{/if}
           <label>
             Elo above<input
               name="min"
@@ -326,9 +337,9 @@
           </form>
         </div>
       {/if}
-      {#if data.ranked && !data.warning && (data.site.releases.length || (data.matches > 0 && data.matches < 100))}
+      {#if data.ranked && !data.warning && ((!f.range && data.site.releases.length) || (data.matches > 0 && data.matches < 100))}
         <div class="notice">
-          <PatchNews releases={data.site.releases} selected={f.patch} />
+          {#if !f.range}<PatchNews releases={data.site.releases} selected={f.patch} />{/if}
           {#if data.matches > 0 && data.matches < 100}<span>
               Small sample · Fewer than 100 games. Results may change quickly.
             </span>{/if}
@@ -350,7 +361,15 @@
         {/if}
         {#if data.rows.patches}
           <PatchHistory
-            calendar={data.history.map((p) => ({ ...p, label: patchName(p.number) }))}
+            calendar={f.range
+              ? data.periods.map((number, i) => ({
+                  number,
+                  released: null,
+                  tick: periodTick(number, f.range!.interval),
+                  label: periodLabel(data.periods, i, f.range!.to),
+                }))
+              : data.history.map((p) => ({ ...p, label: patchName(p.number) }))}
+            interval={f.range?.interval}
             rows={data.rows.patches}
             cuts={f.cuts}
             patch={f.patch}
@@ -369,6 +388,8 @@
           rows={data.trends}
           totals={data.rows.civs}
           patches={data.patches}
+          periods={data.periods}
+          range={f.range}
           patchLabel={patchName}
           patch={f.patch}
           cuts={f.cuts}
@@ -447,7 +468,9 @@
     </select>
   </div>
   <div class="health">
-    {#if !home}<span><strong>{data.site.total.toLocaleString('en-US')}</strong> matches in database</span>{/if}
+    {#if !home}<span>
+        <strong>{data.site.total.toLocaleString('en-US')}</strong> matches in database
+      </span>{/if}
     {#if data.site.updated}<span>
         Stats updated <time datetime={data.site.updated}>
           {longDate(data.site.updated)} · {data.site.updated.slice(11, 16)} UTC
@@ -554,10 +577,14 @@
     animation: turn 1s linear infinite;
   }
   @keyframes turn {
-    to { transform: rotate(360deg); }
+    to {
+      transform: rotate(360deg);
+    }
   }
   @media (prefers-reduced-motion: reduce) {
-    .loading { animation: none; }
+    .loading {
+      animation: none;
+    }
   }
 
   .older summary {

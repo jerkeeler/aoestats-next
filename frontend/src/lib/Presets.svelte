@@ -6,7 +6,10 @@
     for (const [key, value] of Object.entries({ min: lo, max: hi })) {
       (form.elements.namedItem(key) as HTMLInputElement).value = value;
     }
+    const splits = form.elements.namedItem('cuts') as HTMLInputElement | null;
+    if (splits) splits.disabled = true;
     form.requestSubmit();
+    if (splits) splits.disabled = false;
   }
 </script>
 

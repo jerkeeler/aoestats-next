@@ -1,0 +1,15 @@
+repos:
+  - repo: local
+    hooks:
+      - id: black
+        name: Black
+        language: system
+        entry: uv run --project backend --locked black
+        files: '\.pyi?$'
+        require_serial: true
+      - id: prettier
+        name: Prettier
+        language: system
+        entry: frontend/node_modules/.bin/prettier --write
+        files: '\.([cm]?[jt]sx?|svelte)$'
+        require_serial: true

@@ -1,3 +1,6 @@
+import { dateRange } from './time';
+
+export const chartBands = [1000, 1100, 1200, 1400, 2000];
 export const dimensions = ['civs', 'maps', 'players'];
 export const titles: Record<string, string> = {
   civs: 'Civilizations',
@@ -25,7 +28,8 @@ export function filters(q: URLSearchParams) {
   }
   const min = q.get('min') ? number(q.get('min')!) : null;
   const max = q.get('max') ? number(q.get('max')!) : null;
-  if (min !== null && max !== null && min >= max) throw Error('The upper Elo rating must be higher than the lower rating.');
+  if (min !== null && max !== null && min >= max)
+    throw Error('The upper Elo rating must be higher than the lower rating.');
   const cuts = q.get('cuts')?.trim()
     ? q
         .get('cuts')!
@@ -42,6 +46,7 @@ export function filters(q: URLSearchParams) {
     mode: q.get('mode') || 'random_map',
     map: q.get('map') || '',
     stage: q.get('stage') || '',
+    range: dateRange(q),
     patch: q.get('patch') || '',
     mirrors: q.has('mirrors'),
   };

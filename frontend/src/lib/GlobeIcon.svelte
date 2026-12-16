@@ -1,5 +1,13 @@
 <!-- Heroicons 2 (MIT) https://github.com/tailwindlabs/heroicons/blob/master/optimized/24/outline/globe-alt.svg -->
-<svg aria-hidden="true" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+<svg
+  aria-hidden="true"
+  width="14"
+  height="14"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.5"
+  viewBox="0 0 24 24"
+>
   <path
     stroke-linecap="round"
     stroke-linejoin="round"

@@ -132,15 +132,11 @@ def reconcile(c, releases=(), *, backfill=False, override=None, infer=True):
         """).rowcount
     inferred = infer_mods(c) if infer else 0
     moved = reassign(c) if changes or inferred or backfill else []
-    published = (
-        run(f"""update patch p set published=true,auto_publish=false
+    published = run(f"""update patch p set published=true,auto_publish=false
       where p.auto_publish and not p.published and p.gamemod_id is not null
         and exists(select 1 from game g where g.patch=p.number and {RANKED}
                    and g.gamemod_id=p.gamemod_id and size>1 and seconds between 300 and 10800)
-    """).rowcount
-        if infer
-        else 0
-    )
+    """).rowcount if infer else 0
     if moved:
         affected = {number for old, new, _ in moved for number in (old, new)}
         refresh(c, full=backfill, affected=affected)

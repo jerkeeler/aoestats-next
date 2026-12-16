@@ -37,19 +37,21 @@ const assert = require('node:assert/strict');
           .evaluateAll((buttons) => buttons.map((b) => b.getAttribute('aria-label')));
         assert.deepEqual(
           labels,
-          rows.slice(-5).map(
-            (r) =>
-              'Patch ' +
-              r.number +
-              (r.description ? ' · ' + r.description : '') +
-              ', ' +
-              (r.picks
-                ? ((100 * r.wins) / r.picks).toFixed(1) +
-                  '% wins, ' +
-                  r.picks +
-                  (r.picks === 1 ? ' pick' : ' picks')
-                : 'no picks'),
-          ),
+          rows
+            .slice(-5)
+            .map(
+              (r) =>
+                'Patch ' +
+                r.number +
+                (r.description ? ' · ' + r.description : '') +
+                ', ' +
+                (r.picks
+                  ? ((100 * r.wins) / r.picks).toFixed(1) +
+                    '% wins, ' +
+                    r.picks +
+                    (r.picks === 1 ? ' pick' : ' picks')
+                  : 'no picks'),
+            ),
         );
         assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       };

@@ -118,8 +118,10 @@ def dispatch(db):
             LOG.warning("Broker publish failed (%s), retaining IDs", type(exc).__name__)
             with db.begin() as c:
                 c.execute(
-                    sa.text("""update live_match set lease=null,due=now()+interval '5 seconds'
-                 where id=any(:ids) and lease=cast(:lease_id as uuid)"""),
+                    sa.text(
+                        """update live_match set lease=null,due=now()+interval '5 seconds'
+                 where id=any(:ids) and lease=cast(:lease_id as uuid)"""
+                    ),
                     {"ids": ids, "lease_id": lease_id},
                 )
             return

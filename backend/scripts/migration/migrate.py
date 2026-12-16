@@ -78,13 +78,17 @@ def project(c):
     run(
         "insert into event select slug,name,start_date,location,prize_pool,published,published_main_event from legacy.web_tournament"
     )
-    run("""insert into draft select t.slug,s.stage,s.civ_picks_raw,s.map_picks_raw
-    from legacy.web_tournamentstats s join legacy.web_tournament t on t.id=s.tournament_id""")
+    run(
+        """insert into draft select t.slug,s.stage,s.civ_picks_raw,s.map_picks_raw
+    from legacy.web_tournamentstats s join legacy.web_tournament t on t.id=s.tournament_id"""
+    )
     # Inspect once per restore. Avoid serializing every player to JSON just
     # to probe for fields absent from older Django dumps.
     columns = set(
-        run("""select table_name,column_name from information_schema.columns
-                         where table_schema='legacy' and table_name in ('web_match','web_matchplayer')""").all()
+        run(
+            """select table_name,column_name from information_schema.columns
+                         where table_schema='legacy' and table_name in ('web_match','web_matchplayer')"""
+        ).all()
     )
     enhanced = (
         "m.replay_enhanced" if ("web_match", "replay_enhanced") in columns else "null"
@@ -99,15 +103,19 @@ def project(c):
         if ("web_matchplayer", "replay_summary_raw") in columns
         else "null"
     )
-    run(f"""insert into game(id,mode,patch,patch_locked,started,seconds,elo,map,mirror,size,event,stage,series,replay_enhanced)
+    run(
+        f"""insert into game(id,mode,patch,patch_locked,started,seconds,elo,map,mirror,size,event,stage,series,replay_enhanced)
     select 'r:'||m.game_id,coalesce(g.name,'unclassified'),p.number,p.number is not null,m.started_timestamp,
     extract(epoch from m.duration),m.avg_elo,m.map,m.mirror,m.num_players,null,null,null,{enhanced}
     from legacy.web_match m left join legacy.web_patch p on m.patch_id=p.id
-    left join legacy.web_grouping g on g.id=m.grouping_id""")
-    run("""insert into game(id,mode,patch,started,seconds,elo,map,mirror,size,event,stage,series,replay_enhanced)
+    left join legacy.web_grouping g on g.id=m.grouping_id"""
+    )
+    run(
+        """insert into game(id,mode,patch,started,seconds,elo,map,mirror,size,event,stage,series,replay_enhanced)
     select 't:'||m.game_id,'tournament',t.patch_number,s.started_timestamp,null,null,m.map,false,m.num_players,t.slug,s.stage,s.name,null
     from legacy.web_tournamentmatch m left join legacy.web_series s on s.id=m.series_id
-    left join legacy.web_tournament t on t.id=s.tournament_id""")
+    left join legacy.web_tournament t on t.id=s.tournament_id"""
+    )
     run("create unique index on legacy.web_match(id)")
     c.exec_driver_sql(
         f"""insert into seat(game,civ,team,won,rating,profile_id,replay_summary)
@@ -119,8 +127,10 @@ def project(c):
     from legacy.web_tournamentmatchplayer s join legacy.web_tournamentmatch m on s.match_id=m.id
     left join legacy.web_tournamentparticipant p on s.tournament_participant_id=p.id""")
     for table, target in [("match", "game"), ("matchplayer", "seat")]:
-        if not run(f"""select (select count(*) from legacy.web_{table})+
-        (select count(*) from legacy.web_tournament{table})=(select count(*) from {target})""").scalar():
+        if not run(
+            f"""select (select count(*) from legacy.web_{table})+
+        (select count(*) from legacy.web_tournament{table})=(select count(*) from {target})"""
+        ).scalar():
             raise ValueError("Failed reconciliation: " + table)
     run("analyze game")
     run("analyze seat")

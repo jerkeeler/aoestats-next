@@ -14,6 +14,39 @@ env:
   AOE_RELEASE: sha-${{ github.sha }}
 
 jobs:
+  format:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - &checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Check Python, JavaScript, TypeScript and Svelte formatting
+        run: |
+          pipx install uv==0.11.14
+          npm ci --prefix frontend --ignore-scripts
+          uv run --project backend --locked pre-commit run --all-files --show-diff-on-failure
+
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - name: Test migrations and backend against isolated PostgreSQL
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          pipx install uv==0.11.14
+          export POSTGRES_PASSWORD="$(openssl rand -hex 32)"
+          echo "::add-mask::$POSTGRES_PASSWORD"
+          docker run --rm -d --name db -p 127.0.0.1:5432:5432 \
+            -e POSTGRES_PASSWORD -e POSTGRES_DB=aoe_test postgres:17
+          trap 'docker stop db' EXIT
+          until docker exec db pg_isready -q -h 127.0.0.1 -U postgres -d aoe_test; do sleep 1; done
+          export DATABASE_URL="postgresql://postgres:$POSTGRES_PASSWORD@127.0.0.1:5432/aoe_test"
+          uv run --locked pytest -q
+
   secrets:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -36,14 +69,11 @@ jobs:
 
   images:
     if: github.event_name != 'push' || github.ref != 'refs/heads/main' || github.repository != 'jerkeeler/aoestats-next'
-    needs: secrets
+    needs: [secrets, format, backend]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
-      - &checkout
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
+      - *checkout
       - name: Exercise the deploy command against a temporary origin
         run: sh tests/live/deploy.sh
       - &build
@@ -57,7 +87,7 @@ jobs:
   # in this job so a release never consumes build artifacts from a PR.
   publish:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'jerkeeler/aoestats-next'
-    needs: secrets
+    needs: [secrets, format, backend]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:

@@ -6,16 +6,18 @@ import traceback
 
 import httpx
 import pytest
+from alembic import command
 from sqlalchemy.exc import ProgrammingError
 
 from aoestats.db.connection import engine
+from aoestats.db.schema import migration_config
 from aoestats.db.summary import refresh
 from aoestats.integrations import discord
 from aoestats.integrations.relic.client import request
 from aoestats.integrations.relic.lobbies import snapshot
 from aoestats.integrations.relic.provider import match_settings, require_provider
 from aoestats.patch_review import detect, publish
-from aoestats.workers import collector, jobs, lobbies
+from aoestats.workers import jobs, lobbies
 from scripts.setup.bootstrap import provision
 
 from .samples import match
@@ -55,12 +57,14 @@ def test_web_views_only(provisioned):
         ('e','tournament',null,'hidden','qualifiers',2,null,null)""")
     run("""insert into seat(game,civ,team) select id,'aoe',team
         from game cross join generate_series(1,2) team""")
+    run("update game set started='2025-01-01 00:00:00+00' where mode='random_map'")
     refresh(c, full=True)
     run("set local role aoestats_web")
     run("set local search_path=published")
     assert run("select number from patch").scalars().all() == [1234]
     assert run("select distinct patch from elo_stats").scalars().all() == [1234]
-    assert run("select patch from ranked_block").scalars().all() == [1234]
+    assert run("select patch,day from ranked_block").all() == [(1234, 20089)]
+    assert run("select ranked_days from stats_state").scalar() is True
     assert run("select ranked_modes from stats_state").scalar() == ["random_map"]
     assert run("select distinct patch from matchup_stats").scalars().all() == [1234]
     assert run("select id from game order by id").scalars().all() == ["a", "c"]
@@ -74,6 +78,8 @@ def test_web_views_only(provisioned):
     assert "profile_id" not in seat_columns
     assert "app_binary_checksum" not in patch_columns
     for table in (
+        "alembic_version",
+        "imported_pair",
         "users",
         "admin_session",
         "patch_review",
@@ -99,17 +105,21 @@ def test_worker_and_owner_permissions(provisioned):
     run("set local role aoestats_admin")
     run("""insert into users(steam_id) values ('76561198000000001')""")
     run("""insert into news(released,changes) values(current_date,'{}')""")
-    run("""insert into patch_review(status,number,url,description,started_at,reviewed_by)
-        select 'approved',3456,'','Test release','2022-01-01',id from users""")
+    run(
+        """insert into patch_review(status,number,url,description,started_at,reviewed_by)
+        select 'approved',3456,'','Test release','2022-01-01',id from users"""
+    )
     denied(c, "delete from patch")
     denied(c, "select * from inbox")
+    denied(c, "select * from alembic_version")
     denied(c, "select * from seat")
     run("reset role")
     run("set local role aoestats_worker")
     denied(c, "select * from users")
     denied(c, "select * from admin_session")
+    denied(c, "select * from alembic_version")
     denied(c, "create table public.unauthorized(id int)")
-    collector.setup(c)
+    refresh(c)
     lobbies.persist(c, {10: (6, [1, 2])})
     lobbies.persist(c, {})
     lease, ids = jobs.claim(c)
@@ -119,6 +129,28 @@ def test_worker_and_owner_permissions(provisioned):
     assert run("select patch from game").scalar_one() == 3456
     assert run("select count(*) from seat").scalar() == 2
     assert run("select sum(games) from elo_stats where kind='maps'").scalar() == 1
+
+
+def test_daily_block_rollback_and_reupgrade(provisioned):
+    run = provisioned.exec_driver_sql
+    run("""insert into game(id,mode,map,seconds,size,started) values
+        ('a','random_map','arabia',600,2,'2025-01-01 00:00:00+00')""")
+    run("insert into seat(game,civ,team) values ('a','A',1),('a','B',2)")
+    refresh(provisioned, full=True)
+    legacy = "select id,mode,patch,maps,civs,data from public.ranked_block"
+    before = run(legacy).one()
+    config = migration_config(provisioned)
+    command.downgrade(config, "0001")
+    run("create view published.ranked_block with (security_barrier=true) as " + legacy)
+    run("""create view published.stats_state as
+        select version,game_count,updated_at,ranked_modes from public.stats_state""")
+    assert run("select * from published.ranked_block").one() == before
+    assert run("select game_count from published.stats_state").scalar() == 1
+    command.upgrade(config, "head")
+    provision(provisioned)
+    run("set local role aoestats_web")
+    assert run("select day from published.ranked_block").scalar_one() == 20089
+    assert run("select ranked_days from published.stats_state").scalar() is True
 
 
 def test_owner_login_opt_in(provisioned, monkeypatch):
