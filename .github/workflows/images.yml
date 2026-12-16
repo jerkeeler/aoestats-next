@@ -44,6 +44,8 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+      - name: Exercise the deploy command against a temporary origin
+        run: sh tests/live/deploy.sh
       - &build
         name: Build data, public web and private owner images
         run: ops/build

@@ -8,7 +8,7 @@ Start with [architecture and decisions](docs/ARCHITECTURE.md) for the path from 
 | Change filters, rankings or query performance | [Statistics decisions](docs/ARCHITECTURE.md#statistics-and-counts) and [benchmark](PERFORMANCE.md) |
 | Review builds, change patches or use the owner site | [Patch operations](PATCHES.md) |
 | Import history, restore data or verify backups | [Migration and recovery](MIGRATION.md) |
-| Release to the server | [Operator plan](docs/ROLLOUT.md), [agent steps](docs/AGENT-ROLLOUT.md) and [review](docs/REVIEW.md) |
+| Release to the server | Run `ops/deploy` on the server. See [routine releases](docs/AGENT-ROLLOUT.md#routine-releases), the [operator plan](docs/ROLLOUT.md) and [review](docs/REVIEW.md) |
 
 ## Before starting services
 
