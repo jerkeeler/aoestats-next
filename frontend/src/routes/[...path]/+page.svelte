@@ -18,6 +18,7 @@
   import { periodLabel, periodTick } from '../../lib/time';
   import PatchHistory from '../../lib/PatchHistory.svelte';
   import Insights from '../../lib/Insights.svelte';
+  import ActivityChart from '../../lib/ActivityChart.svelte';
   import Search from '../../lib/Search.svelte';
   import Presets from '../../lib/Presets.svelte';
   import PatchNews from '../../lib/PatchNews.svelte';
@@ -445,6 +446,20 @@
         {/if}
       {/if}
     {/key}
+    {#if data.activity}
+      <section class="activity" aria-label="Game activity">
+        <h2>Game activity</h2>
+        <p>All modes · Page filters don’t apply · Start times in UTC · Today is incomplete</p>
+        <div class="grid">
+          <ActivityChart counts={data.activity.hours} today={data.activity.today} />
+          <ActivityChart
+            counts={data.activity.days}
+            start={data.activity.start}
+            today={data.activity.today}
+          />
+        </div>
+      </section>
+    {/if}
   {/if}
 </main>
 <footer class="wrap">
@@ -500,6 +515,12 @@
 </footer>
 
 <style>
+  .activity p {
+    color: var(--ink-2);
+    margin: 5px 0 16px;
+    font-size: 14px;
+  }
+
   .counts {
     display: flex;
     align-items: center;

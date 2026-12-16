@@ -103,6 +103,10 @@ The command leaves the PostgreSQL service, Redis, the broker, the private codec 
 
 The first upgrade works from the previous checkout because its deploy script also starts the new init image. Starting with the updated script, `ops/deploy` also runs `alembic current --check-heads` before recording a successful release. Check schema compatibility before using the printed rollback command. Changing the application SHA never downgrades the database automatically. A release older than `ops/deploy` lacks the command. Return from one with `git switch main && git pull --ff-only && ops/deploy`.
 
+### Hourly game counts
+
+Revision `0003` scans game history once to populate `game_hour`. It skips pending games so refresh counts each start once. Use the routine release path above. To roll back to revision `0002`, follow the shutdown and rollback steps below with `alembic downgrade 0002`. This removes the hourly summary and its view while preserving daily ranked blocks and match history.
+
 ### Daily ranked blocks
 
 Use **one `ops/deploy`** for the forward upgrade. Verify a backup, keep standalone workers stopped and allow a maintenance window with space for PostgreSQL sort files, WAL and replacement blocks. Revision `0001` adopts existing tables in place. Revision `0002` rebuilds ranked blocks once under the statistics lock. It skips pending IDs so the regular refresh can include those games exactly once. Alembic records the revisions automatically. Never manually stamp an unversioned installation.
