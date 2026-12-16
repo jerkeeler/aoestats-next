@@ -40,14 +40,19 @@ deploy() {
   # A missing tag means CI never published this commit. Stop before touching running services.
   # shellcheck disable=SC2086
   ops/stack "$stack" pull $services
+  # Compose gates workers and web on init's atomic Alembic upgrade and bootstrap.
   ops/stack "$stack" up -d --no-build --pull never
+  if [ -f backend/alembic.ini ]; then
+    ops/stack "$stack" run --rm --no-deps -T init /app/.venv/bin/alembic current --check-heads
+  fi
   ops/stack "$stack" ps -a
 
   digests=$(for image in data web admin; do
     docker image inspect -f '{{index .RepoDigests 0}}' "ghcr.io/jerkeeler/aoestats-next-$image:sha-$release" 2>/dev/null || true
   done | tr '\n' ' ')
   echo "$(date -u +%FT%TZ) $release previous=$previous $digests" >> "$STATS_CONFIG/deploys.log"
-  echo "Deployed $release. Roll back with: ops/deploy $previous"
+  echo "Deployed $release. Check schema compatibility in docs/AGENT-ROLLOUT.md before rollback."
+  echo "Previous release command: ops/deploy $previous"
   ops/smoke aoe
 }
 

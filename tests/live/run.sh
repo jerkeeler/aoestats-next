@@ -28,7 +28,15 @@ cleanup() {
 trap cleanup EXIT
 if [ -z "$prebuilt" ]; then stack build init web; fi
 stack pull postgres redis broker --policy missing
+stack up -d --wait --no-build --pull never postgres
+alembic() { stack run --rm --no-deps -T init /app/.venv/bin/alembic "$@"; }
+# Check the packaged migrations and rollback before the normal release path.
+stack run --rm --no-deps -T init
+alembic downgrade 0001
 stack up -d --no-build --pull never
+alembic current --check-heads
+alembic check
+echo 'PASS: Alembic bootstrap, downgrade, upgrade and SQLAlchemy schema comparison'
 stack exec -T maintenance /app/.venv/bin/python -c 'from aoestats.workers.jobs import sweep, weekly; sweep.delay(); weekly.delay()'
 for _ in $(seq 1 45); do
     if [ "$(stack exec -T postgres psql -U postgres -d aoe -Atc "

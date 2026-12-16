@@ -26,7 +26,10 @@ done
 cat > "$stage/seed/ops/stack" <<'MOCK'
 #!/bin/sh
 echo "stack $*" >> "$LOG"
-case "$*" in *pull*) exit "${FAIL_PULL:-0}";; esac
+case "$*" in
+  *' pull '*) exit "${FAIL_PULL:-0}";;
+  *' current --check-heads') exit "${FAIL_MIGRATION:-0}";;
+esac
 MOCK
 chmod +x "$stage"/bin/* "$stage"/seed/ops/*
 
@@ -34,7 +37,10 @@ git init -q -b main "$stage/seed"
 git -C "$stage/seed" add -A
 git -C "$stage/seed" commit -qm old
 old=$(git -C "$stage/seed" rev-parse HEAD)
-git -C "$stage/seed" commit -q --allow-empty -m new
+mkdir "$stage/seed/backend"
+touch "$stage/seed/backend/alembic.ini"
+git -C "$stage/seed" add backend
+git -C "$stage/seed" commit -qm new
 new=$(git -C "$stage/seed" rev-parse HEAD)
 git -C "$stage/seed" switch -q -c side
 git -C "$stage/seed" commit -q --allow-empty -m side
@@ -58,18 +64,24 @@ test "$(cat "$LOG")" = "python3 ops/check_topology.py --siblings
 preflight $new $config
 stack owner pull init web admin
 stack owner up -d --no-build --pull never
+stack owner run --rm --no-deps -T init /app/.venv/bin/alembic current --check-heads
 stack owner ps -a
 smoke $new $config"
-grep -q "Roll back with: ops/deploy previous" "$stage/out"
+grep -q "Previous release command: ops/deploy previous" "$stage/out"
 grep -q "Z $new previous=previous ghcr.io/" "$config/deploys.log"
 
 deploy "$old"
+if grep -q alembic "$LOG"; then echo 'FAIL used Alembic with a legacy image'; exit 1; fi
 test "$(at)" = "$old" && test -z "$(git -C "$app" branch --show-current)"
 deploy
 test "$(at)" = "$new"
 
 NO_OWNER=1 deploy
 grep -q 'stack aoe pull init web$' "$LOG"
+grep -q 'stack aoe run .*alembic current --check-heads' "$LOG"
+
+if FAIL_MIGRATION=1 deploy; then echo 'FAIL accepted outdated schema'; exit 1; fi
+if grep -q '^smoke ' "$LOG"; then echo 'FAIL ran smoke on outdated schema'; exit 1; fi
 
 refuse "$side"
 grep -q 'is not on origin/main' "$stage/out"
@@ -86,4 +98,4 @@ if FAIL_PULL=1 deploy; then echo 'FAIL deployed without images'; exit 1; fi
 if grep -q ' up ' "$LOG"; then echo 'FAIL restarted without images'; exit 1; fi
 test ! -e "$app/.git/deploy.lock"
 test "$(wc -l < "$config/deploys.log")" -eq 4
-echo 'PASS deploy latest, rollback, owner detection, refusals and unpublished images'
+echo 'PASS deploy latest, schema verification, rollback, owner detection, refusals and unpublished images'
