@@ -83,13 +83,13 @@ The Node pool has a 30-second query timeout. Use `uv run python -m aoestats.db.s
 
 ### Reproduce the SQL benchmark in a fresh database
 
-Run in backend with DATABASE_URL pointing at an empty database ending in _bench. The input tables are unlogged and only contain columns needed by this benchmark. Do not point a collector here.
+Run in `backend/` with `DATABASE_URL` pointing at a new database ending in `_bench`. Alembic creates the application tables and indexes. The fixture switches game and seat to unlogged storage for this disposable dataset. Keep collectors off this database.
 
 ```sh
-psql "$DATABASE_URL" -f scripts/benchmarks/bench.sql
-uv run python -m scripts.benchmarks.bench
 uv run python -m aoestats.db.schema
-psql "$DATABASE_URL" -c 'insert into patch select i,current_date-(10-i),true from generate_series(1,10)i'
+psql "$DATABASE_URL" -f scripts/benchmarks/bench.sql
+psql "$DATABASE_URL" -c 'insert into patch(number,released,published) select i,current_date-(10-i),true from generate_series(1,10)i'
+uv run python -m scripts.benchmarks.bench
 (cd ../frontend && npm run build && HOST=127.0.0.1 PORT=5276 REDIS_URL=redis://127.0.0.1:56382 node build/public)
 ```
 
