@@ -15,7 +15,7 @@
   import DetailSummary from '../../lib/DetailSummary.svelte';
   import Highlights from '../../lib/Highlights.svelte';
   import PeriodFilter from '../../lib/PeriodFilter.svelte';
-  import { periodLabel, periodTick, intervals } from '../../lib/time';
+  import { periodLabel, periodTick } from '../../lib/time';
   import PatchHistory from '../../lib/PatchHistory.svelte';
   import Insights from '../../lib/Insights.svelte';
   import Search from '../../lib/Search.svelte';
@@ -190,10 +190,10 @@
     <section class="panel prose">
       <h2>How do date ranges work?</h2>
       <p>
-        Choose Date range under Patch or dates. Both dates include the full UTC day a match started. Weekly
-        and two-week periods begin on the first date. Months, quarters and years follow the calendar. The
-        first and last periods include only the dates you selected. Rank changes compare the final two
-        periods.
+        Choose Date range under Patch or dates. The default range covers the last 180 days through today. Both
+        dates include the full UTC day a match started. Weeks begin on the first selected date. Months,
+        quarters and years follow the calendar. The first and last periods include only the dates you
+        selected. Rank changes compare the final two periods.
       </p>
       <h2>Which patch is live?</h2>
       {#if data.site.releases.length}<PatchNews releases={data.site.releases.slice(0, 3)} full />
@@ -260,9 +260,9 @@
       </p>
       <p>
         Use mode, map, min, max and mirrors. Choose a patch or supply both from and to as inclusive UTC dates
-        (YYYY-MM-DD). The optional interval accepts week (default), fortnight, month, quarter or year. The API
-        also accepts optional cuts. The response includes match count, applied filters and rows by
-        civilization and map. Buckets start at zero.
+        (YYYY-MM-DD). The optional interval accepts week (default), month, quarter or year. The API also
+        accepts optional cuts. The response includes match count, applied filters and rows by civilization and
+        map. Buckets start at zero.
       </p>
     </section>
   {:else if data.page === 'changelog'}
@@ -369,7 +369,7 @@
                   label: periodLabel(data.periods, i, f.range!.to),
                 }))
               : data.history.map((p) => ({ ...p, label: patchName(p.number) }))}
-            interval={f.range ? intervals[f.range.interval] : undefined}
+            interval={f.range?.interval}
             rows={data.rows.patches}
             cuts={f.cuts}
             patch={f.patch}

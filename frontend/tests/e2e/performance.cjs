@@ -28,7 +28,7 @@ const { chromium } = require('playwright');
         '/?' + dates + '&interval=month',
         '/civs/britons?' + dates + '&interval=week',
         '/maps/arabia?' + dates + '&interval=quarter',
-        '/insights?' + dates + '&interval=fortnight',
+        '/insights?' + dates + '&interval=week',
       );
     }
     for (const route of routes) {

@@ -25,9 +25,9 @@ On December 16, 2026, the development Mac ran three paired comparisons with Node
 | 2025, monthly overview | — | 34.6 ms | — | 11.3 ms |
 | 2025, weekly Britons | — | 13.5 ms | — | 14.2 ms |
 | 2025, quarterly Arabia | — | 7.4 ms | — | 5.9 ms |
-| 2025, fortnightly Insights | — | 10.9 ms | — | 12.4 ms |
+| 2025, weekly Insights | — | 11.0 ms | — | 12.2 ms |
 
-The latest patch started with an empty Node cache. Loading all patches next fetched the remaining blocks. That first all-patch request varied from 358 to 508 ms with daily blocks and 358 to 437 ms previously. Later selections reused the loaded buffers except for the week with replaced IDs. The custom Elo median increased by 1.3 ms. The fixture exercises a single reader on a local database and cannot establish production tail latency.
+Weekly Insights uses the median of three additional runs with the same fixture. The latest patch started with an empty Node cache. Loading all patches next fetched the remaining blocks. That first all-patch request varied from 358 to 508 ms with daily blocks and 358 to 437 ms previously. Later selections reused the loaded buffers except for the week with replaced IDs. The custom Elo median increased by 1.3 ms. The fixture exercises a single reader on a local database and cannot establish production tail latency.
 
 ## Local browser measurements
 

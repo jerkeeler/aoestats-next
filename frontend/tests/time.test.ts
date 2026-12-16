@@ -20,6 +20,7 @@ test.each([
   'from=2025-02-29&to=2025-03-02',
   'from=2024-13-01&to=2025-01-01',
   params + '&interval=day',
+  params + '&interval=fortnight',
   params + '&interval=constructor',
   params + '&patch=all',
   params + '&patch=1',
@@ -40,7 +41,6 @@ test('ranked links keep the entire range and only one time filter', () => {
 
 test.each<[Interval, string[]]>([
   ['week', ['2024-02-29', '2024-03-07', '2024-03-14', '2024-03-21', '2024-03-28']],
-  ['fortnight', ['2024-02-29', '2024-03-14', '2024-03-28']],
   ['month', ['2024-02-29', '2024-03-01', '2024-04-01']],
   ['quarter', ['2024-02-29', '2024-04-01']],
   ['year', ['2024-02-29']],

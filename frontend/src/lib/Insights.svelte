@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { intervals, periodLabel, type DateRange } from './time';
+  import { periodLabel, type DateRange } from './time';
   import Crest from './Crest.svelte';
   import { band, displayName } from './filters';
   import {
@@ -305,7 +305,7 @@
         {/if}
         {#if frames.length}
           <div class="history">
-            <h3>Win rate by {range ? intervals[range.interval] : 'patch'}</h3>
+            <h3>Win rate by {range?.interval ?? 'patch'}</h3>
             {#each frames as release, i}
               {@const point = release.points.find((p) => p.name === selected)}
               <button

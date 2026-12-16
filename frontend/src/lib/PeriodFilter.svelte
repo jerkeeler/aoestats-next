@@ -14,9 +14,8 @@
     patchName: (id: string) => string;
   } = $props();
   // The parent keys the form by the applied filters, so drafts survive toggling.
-  const calendar = ['week', 'month', 'quarter', 'year'] as const;
   let selected = $state(untrack(() => (range ? 'dates' : patch)));
-  let dates = $state(untrack(() => (range ? { from: range.from, to: range.to } : recentDates(30))));
+  let dates = $state(untrack(() => (range ? { from: range.from, to: range.to } : recentDates(180))));
   let interval = $state(untrack(() => range?.interval ?? 'week'));
 </script>
 
@@ -37,8 +36,8 @@
     <label>
       Group by
       <select name="interval" bind:value={interval}>
-        {#each Object.entries(intervals) as [id, text]}
-          <option value={id}>{text[0].toUpperCase() + text.slice(1)}</option>
+        {#each intervals as unit}
+          <option value={unit}>{unit[0].toUpperCase() + unit.slice(1)}</option>
         {/each}
       </select>
     </label>
@@ -49,17 +48,17 @@
           const picker = e.currentTarget;
           const preset = picker.value;
           if (!preset) return;
-          const unit = calendar.find((key) => key === preset);
+          const unit = intervals.find((key) => key === preset);
           dates = unit ? previousPeriod(unit) : recentDates(Number(preset));
           picker.value = '';
         }}
       >
         <option value="">Choose dates…</option>
         <optgroup label="Through today">
-          {#each [7, 30, 90, 365] as days}<option value={days}>Last {days} days</option>{/each}
+          {#each [7, 30, 90, 180, 365] as days}<option value={days}>Last {days} days</option>{/each}
         </optgroup>
         <optgroup label="Complete calendar periods">
-          {#each calendar as unit}<option value={unit}>Last {unit}</option>{/each}
+          {#each intervals as unit}<option value={unit}>Last {unit}</option>{/each}
         </optgroup>
       </select>
     </label>

@@ -25,7 +25,7 @@ test.skipIf(!process.env.DEMO_DATABASE_URL)(
         ['civs', 'interval=quarter&map=arabia&min=937&max=1567&cuts=1211'],
         ['maps', 'interval=year&mode=team_random_map'],
         ['maps/arena', 'interval=month&mirrors=on'],
-        ['civs/britons', 'interval=fortnight&mode=team_random_map'],
+        ['civs/britons', 'interval=quarter&mode=team_random_map'],
         ['civs/britons', 'interval=week&cuts=1200,1400&map=arabia'],
         ['insights', 'interval=month&cuts=1200&mirrors=on'],
       ]) {

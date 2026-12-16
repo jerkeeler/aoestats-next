@@ -1,11 +1,5 @@
-export const intervals = {
-  week: 'week',
-  fortnight: 'two weeks',
-  month: 'month',
-  quarter: 'quarter',
-  year: 'year',
-};
-export type Interval = keyof typeof intervals;
+export const intervals = ['week', 'month', 'quarter', 'year'] as const;
+export type Interval = (typeof intervals)[number];
 export type DateRange = { from: string; to: string; interval: Interval };
 
 const dayMs = 86_400_000;
@@ -29,9 +23,10 @@ export function dateRange(q: URLSearchParams): DateRange | null {
   const from = q.get('from') ?? '';
   const to = q.get('to') ?? '';
   if (!valid(from) || !valid(to) || from > to) throw Error('Enter a valid start and end date in order.');
-  const interval = q.get('interval') ?? 'week';
-  if (!Object.hasOwn(intervals, interval)) throw Error('Choose a valid time interval.');
-  const range = { from, to, interval: interval as Interval };
+  const requested = q.get('interval') ?? 'week';
+  const interval = intervals.find((unit) => unit === requested);
+  if (!interval) throw Error('Choose a valid time interval.');
+  const range = { from, to, interval };
   timeFrames(range);
   return range;
 }
@@ -46,8 +41,8 @@ export function timeFrames({ from, to, interval }: DateRange) {
     if (starts.length === 520)
       throw Error('Choose a longer interval or a shorter date range (520 periods maximum).');
     starts.push(iso(date));
-    if (interval === 'week' || interval === 'fortnight') {
-      date.setUTCDate(date.getUTCDate() + (interval === 'week' ? 7 : 14));
+    if (interval === 'week') {
+      date.setUTCDate(date.getUTCDate() + 7);
     } else {
       const months = { month: 1, quarter: 3, year: 12 }[interval];
       date.setUTCMonth((Math.floor(date.getUTCMonth() / months) + 1) * months, 1);
@@ -76,7 +71,7 @@ export function periodTick(start: string, interval: Interval) {
   return start.slice(5);
 }
 
-export function previousPeriod(interval: Exclude<Interval, 'fortnight'>, now = new Date()) {
+export function previousPeriod(interval: Interval, now = new Date()) {
   const start = new Date(iso(now));
   if (interval === 'week') {
     start.setUTCDate(start.getUTCDate() - ((start.getUTCDay() + 6) % 7));

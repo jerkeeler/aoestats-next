@@ -117,7 +117,7 @@ test.skipIf(!process.env.PERF_DATABASE_URL)(
       await measure('overview', '', year + '&interval=month', 365 * perDay);
       await measure('civs', 'britons', year + '&interval=week');
       await measure('maps', 'arabia', year + '&interval=quarter');
-      await measure('insights', '', year + '&interval=fortnight', 365 * perDay);
+      await measure('insights', '', year + '&interval=week', 365 * perDay);
       await measure('overview', '', 'from=2020-01-03&to=2025-12-31&interval=year', days * perDay);
     } finally {
       await client.end();
