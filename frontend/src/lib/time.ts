@@ -75,3 +75,16 @@ export function periodTick(start: string, interval: Interval) {
   if (interval === 'month') return start.slice(0, 7);
   return start.slice(5);
 }
+
+export function previousPeriod(interval: Exclude<Interval, 'fortnight'>, now = new Date()) {
+  const start = new Date(iso(now));
+  if (interval === 'week') {
+    start.setUTCDate(start.getUTCDate() - ((start.getUTCDay() + 6) % 7));
+    return recentDates(7, new Date(start.getTime() - dayMs));
+  }
+  const months = { month: 1, quarter: 3, year: 12 }[interval];
+  start.setUTCMonth(Math.floor(start.getUTCMonth() / months) * months, 1);
+  const to = iso(new Date(start.getTime() - dayMs));
+  start.setUTCMonth(start.getUTCMonth() - months);
+  return { from: iso(start), to };
+}

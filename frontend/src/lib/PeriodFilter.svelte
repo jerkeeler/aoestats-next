@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { intervals, recentDates, type DateRange } from './time';
+  import { intervals, previousPeriod, recentDates, type DateRange } from './time';
 
   let {
     patch,
@@ -14,6 +14,7 @@
     patchName: (id: string) => string;
   } = $props();
   // The parent keys the form by the applied filters, so drafts survive toggling.
+  const calendar = ['week', 'month', 'quarter', 'year'] as const;
   let selected = $state(untrack(() => (range ? 'dates' : patch)));
   let dates = $state(untrack(() => (range ? { from: range.from, to: range.to } : recentDates(30))));
   let interval = $state(untrack(() => range?.interval ?? 'week'));
@@ -41,11 +42,27 @@
         {/each}
       </select>
     </label>
-    <div class="shortcuts" role="group" aria-label="Recent dates">
-      {#each [7, 30, 90, 365] as days}
-        <button type="button" onclick={() => (dates = recentDates(days))}>Last {days} days</button>
-      {/each}
-    </div>
+    <label>
+      Quick dates
+      <select
+        onchange={(e) => {
+          const picker = e.currentTarget;
+          const preset = picker.value;
+          if (!preset) return;
+          const unit = calendar.find((key) => key === preset);
+          dates = unit ? previousPeriod(unit) : recentDates(Number(preset));
+          picker.value = '';
+        }}
+      >
+        <option value="">Choose dates…</option>
+        <optgroup label="Through today">
+          {#each [7, 30, 90, 365] as days}<option value={days}>Last {days} days</option>{/each}
+        </optgroup>
+        <optgroup label="Complete calendar periods">
+          {#each calendar as unit}<option value={unit}>Last {unit}</option>{/each}
+        </optgroup>
+      </select>
+    </label>
   </div>
 {/if}
 
@@ -65,23 +82,6 @@
     min-width: 148px;
     flex: 1;
   }
-  .shortcuts {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-  button {
-    border: 1px solid var(--axis);
-    background: var(--surface);
-    border-radius: 6px;
-    padding: 0 10px;
-    height: 36px;
-    font-size: 13px;
-  }
-  button:hover {
-    color: var(--accent);
-    border-color: var(--accent);
-  }
   @media (min-width: 1151px) {
     .dates {
       order: 1;
@@ -99,11 +99,6 @@
     input {
       padding-inline: 4px;
       font-size: 13px;
-    }
-    .shortcuts {
-      display: grid;
-      grid-column: 1 / -1;
-      grid-template-columns: 1fr 1fr;
     }
   }
   @media (max-width: 400px) {

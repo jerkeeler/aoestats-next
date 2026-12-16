@@ -1,7 +1,15 @@
 import { expect, test } from 'vitest';
 import { filters } from '../src/lib/filters';
 import { rankedQuery, selectionTitle } from '../src/lib/navigation';
-import { epochDay, periodTick, periodLabel, recentDates, timeFrames, type Interval } from '../src/lib/time';
+import {
+  epochDay,
+  previousPeriod,
+  periodTick,
+  periodLabel,
+  recentDates,
+  timeFrames,
+  type Interval,
+} from '../src/lib/time';
 
 const params = 'from=2024-02-29&to=2024-04-02';
 test.each([
@@ -55,4 +63,12 @@ test('distinguishes years and quarters on the timeline', () => {
   expect(periodTick(day, 'quarter')).toBe('Q4 ’25');
   expect(periodTick(day, 'month')).toBe('2025-12');
   expect(periodTick(day, 'week')).toBe('12-12');
+});
+
+test('previous calendar periods end before the current UTC period', () => {
+  const now = new Date('2024-03-04T00:01:00Z');
+  expect(previousPeriod('week', now)).toEqual({ from: '2024-02-26', to: '2024-03-03' });
+  expect(previousPeriod('month', now)).toEqual({ from: '2024-02-01', to: '2024-02-29' });
+  expect(previousPeriod('quarter', now)).toEqual({ from: '2023-10-01', to: '2023-12-31' });
+  expect(previousPeriod('year', now)).toEqual({ from: '2023-01-01', to: '2023-12-31' });
 });
