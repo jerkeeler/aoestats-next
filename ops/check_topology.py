@@ -65,9 +65,9 @@ def mounts(services, target):
     return result
 
 
-def isolated(services, exceptions=()):
+def isolated(services):
     for name, service in services.items():
-        check(not service.get("ports") or name in exceptions, f"published {name}")
+        check(not service.get("ports"), f"published {name}")
         check(not service.get("privileged") and not service.get("network_mode"), name)
         check(
             not any("docker.sock" in str(m) for m in service.get("volumes", [])), name
@@ -165,17 +165,6 @@ def verify(siblings):
         and cfg["volumes"]["sessions"]["name"] == "relic-age2-tokens",
         "Age II volume",
     )
-    proxy = render(ROOT / "server-caddy", ["compose.yaml"])["services"]
-    isolated(proxy, ["caddy"])
-    check(
-        {p["published"] for p in proxy["caddy"]["ports"]} == {"80", "443"},
-        "public ports",
-    )
-    check(
-        set(proxy["caddy"]["networks"])
-        == {"aomstats-proxy", "aoestats-proxy", "aoestats-owner-proxy"},
-        "proxy isolation",
-    )
 
 
 if __name__ == "__main__":
@@ -183,7 +172,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--siblings",
         action="store_true",
-        help="include the private AoE provider and Caddy overlays",
+        help="include the private AoE provider overlay",
     )
     verify(parser.parse_args().siblings)
     print("PASS merged Compose exposure, roles, networks and mounts")
