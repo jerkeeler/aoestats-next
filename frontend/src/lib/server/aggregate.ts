@@ -1,5 +1,6 @@
 import type { filters } from '../filters';
 import type { InsightRow } from '../insightSeries';
+import { BIN_NAMES, BIN_SECONDS } from '../duration';
 import { civProfile, rankRows, type DetailStats } from '../ranked';
 import type { Pair, Row } from './stats';
 
@@ -131,7 +132,7 @@ export function aggregate(blocks: Block[], catalog: Map<string, string>, selecti
         selected = true;
         if (showCivs) ((civs[band] ??= [])[civ] ??= new Count()).add(matches, won, seconds);
         if (detail) {
-          const bin = Math.floor(seconds / 600);
+          const bin = Math.floor(seconds / BIN_SECONDS);
           ((duration[band] ??= [])[bin] ??= new Count()).add(matches, won, seconds);
           secondsSum += seconds;
           selections++;
@@ -188,11 +189,7 @@ export function aggregate(blocks: Block[], catalog: Map<string, string>, selecti
   if (mapRows.length) rows.maps = table('maps', maps, mapRows);
   if (opponents.length) rows.opponent = table('opponent', names, opponents);
   if (duration.length)
-    rows.duration = table(
-      'duration',
-      Array.from({ length: 19 }, (_, i) => i * 10 + '–' + (i + 1) * 10 + ' min'),
-      duration,
-    );
+    rows.duration = table('duration', BIN_NAMES, duration);
   if (rows.civs && page !== 'insights') rankRows(rows.civs, samples, releases);
   let detailStats: DetailStats | null = null;
   if (mapDetail && matches)

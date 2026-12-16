@@ -5,11 +5,13 @@
   import Crest from '../../lib/Crest.svelte';
   import DiscordIcon from '../../lib/DiscordIcon.svelte';
   import GitHubIcon from '../../lib/GitHubIcon.svelte';
+  import GlobeIcon from '../../lib/GlobeIcon.svelte';
   import MapPicker from '../../lib/MapPicker.svelte';
   import MatchTicker from '../../lib/MatchTicker.svelte';
   import HeatMap from '../../lib/HeatMap.svelte';
   import Elo from '../../lib/Elo.svelte';
   import Duration from '../../lib/Duration.svelte';
+  import { durationEdges } from '../../lib/duration';
   import DetailSummary from '../../lib/DetailSummary.svelte';
   import Highlights from '../../lib/Highlights.svelte';
   import PatchHistory from '../../lib/PatchHistory.svelte';
@@ -358,6 +360,7 @@
             <Duration
               rows={data.rows.duration}
               cuts={f.cuts}
+              edges={durationEdges(data.page, f.mode)}
               showRate={data.page === 'civs'}
             />{#if data.rows.rating}<Elo rows={data.rows.rating} cuts={data.eloBands} />{/if}
           </div>{/if}
@@ -450,6 +453,10 @@
           {longDate(data.site.updated)} · {data.site.updated.slice(11, 16)} UTC
         </time>
       </span>{/if}
+  </div>
+  <div class="feedback">
+    Created by
+    <a href="https://jerbot.games" target="_blank" rel="noopener noreferrer">jerbot <GlobeIcon /></a>
   </div>
   <div class="feedback">
     Have questions? Feature requests?

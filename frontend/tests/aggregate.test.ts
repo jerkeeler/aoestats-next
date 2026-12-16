@@ -64,3 +64,10 @@ test('map detail retains the full denominator and civ detail retains all opponen
   expect(rows.opponent).toHaveLength(4);
   expect(rows.opponent.every((r) => r.games === 1 && r.wins === 2)).toBe(true);
 });
+
+test('detail pages bin game length into 5-minute rows', () => {
+  const { rows } = query('', 'civs', 'britons');
+  // Each fixture game lasts 650.5 seconds, just under 11 minutes.
+  expect(new Set(rows.duration.map((r) => r.name))).toEqual(new Set(['10–15 min']));
+  expect(rows.duration.reduce((sum, r) => sum + r.games, 0)).toBe(3);
+});

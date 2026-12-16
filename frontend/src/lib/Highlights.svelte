@@ -3,24 +3,8 @@
   import { displayName } from './filters';
   import { mapQuery } from './ranked';
   import Crest from './Crest.svelte';
+  import { combine } from './highlights';
   let { rows, query, detail }: { rows: Record<string, Row[]>; query: string; detail: string } = $props();
-  function combine(entries: Row[]) {
-    const out = new Map<string, { name: string; picks: number; wins: number; games: number }>();
-    let total = 0;
-    for (const r of entries) {
-      const v = out.get(r.name) ?? { name: r.name, picks: 0, wins: 0, games: 0 };
-      v.picks += r.picks;
-      v.wins += r.wins;
-      v.games += r.games;
-      total += r.picks;
-      out.set(r.name, v);
-    }
-    return [...out.values()].map((v) => ({
-      ...v,
-      rate: (100 * v.wins) / v.picks,
-      share: (100 * v.picks) / total,
-    }));
-  }
   let list = $derived(combine((detail ? rows.opponent : rows.civs) ?? []));
   let top = $derived([...list].sort((a, b) => b.picks - a.picks)[0]);
   let minimum = $derived(detail ? 20 : 100);
@@ -80,6 +64,7 @@
                   ? 'of pairs'
                   : 'of picks'}
           </small>
+          {#if i === 2}<small>{item.gameShare.toFixed(1)}% of games</small>{/if}
         </div>
       </a>
     {/if}

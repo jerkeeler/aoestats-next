@@ -89,9 +89,21 @@ Return to the existing AoM release process. Verify the selected version includes
 
 Check the existing AoM deployment's health, current lobby observations after token rotation, queue progress, downloads and regular sign-in. On failure use the AoM release's own rollback path and confirm it cannot start a duplicate proxy or token writer.
 
+## Routine releases
+
+When asked to deploy, run `ops/deploy` on the server from `/apps/aoestats-next`. It deploys the latest `origin/main`. To deploy or roll back to an earlier release, pass its commit, for example `ops/deploy 493bdb6`.
+
+```sh
+ops/deploy
+```
+
+The command refuses a dirty checkout, a concurrent deploy and any commit that is not on `origin/main`. It fetches and checks out the release, runs `ops/check_topology.py --siblings` and `ops/preflight`, and pulls the data, web and owner images. A missing image means CI never published that commit, and the command stops before touching running services. It then recreates changed services, appends the release, previous release and image digests to `deploys.log` in the configuration directory, prints the rollback command and runs `ops/smoke aoe`. It includes the owner site when that container exists. Configuration defaults to the sibling `stats-config` directory. Set `STATS_CONFIG` to override it.
+
+The command leaves PostgreSQL, Redis, the broker, the private codec checkout and the Caddy route unchanged. Use the steps below for those, for first installs and for route changes. If smoke fails, investigate first. Roll back with the printed command when the new release is at fault. A release older than `ops/deploy` lacks the command. Return from one with `git switch main && git pull --ff-only && ops/deploy`.
+
 ## 4. aoestats Next installation and updates
 
-Start here for later AoE releases after the build gate. Existing Caddy, AoM and the token server stay running. From the AoE checkout, verify the exact approved SHA, sibling provider revision, backup and host settings. No historical import is part of this operation.
+Start here for first installs and for changes outside routine releases. Existing Caddy, AoM and the token server stay running. From the AoE checkout, verify the exact approved SHA, sibling provider revision, backup and host settings. No historical import is part of this operation.
 
 For the first deployment, confirm the DNS, CDN, certificate and rollback plan and authority to move traffic before starting the stack. Prepare to switch traffic in this same deployment window.
 
@@ -128,4 +140,4 @@ For initial activation or a reviewed route template update, run `ops/edge publis
 
 Run `ops/smoke aoe` immediately after activation or an update. Check both sites externally, including TLS and the www redirect. Confirm statistics, downloads when available, the next scheduled sweep and session renewal for both titles. Record UTC times, image digests, revision set, aggregate health and outstanding checks without credentials. Recheck at 24 hours and after the first weekly export.
 
-For failed initial activation restore prior traffic, drain and run `ops/edge withdraw` and `ops/smoke caddy`. For exposure withdraw immediately. For a failed update, repeat step 4 with the previous compatible checkout, image SHA and private codec revision. Keep volumes. Escalate any destructive restore decision to the operator.
+For failed initial activation restore prior traffic, drain and run `ops/edge withdraw` and `ops/smoke caddy`. For exposure withdraw immediately. For a failed update, run `ops/deploy <previous SHA>`, and restore the previous private codec revision if it changed. Keep volumes. Escalate any destructive restore decision to the operator.

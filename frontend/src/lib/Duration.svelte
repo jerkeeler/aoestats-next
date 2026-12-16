@@ -1,27 +1,19 @@
 <script lang="ts">
+  import { durationBins } from './duration';
   import { band } from './filters';
   import type { Row } from './server/stats';
-  let { rows, cuts, showRate }: { rows: Row[]; cuts: number[]; showRate: boolean } = $props();
+  let {
+    rows,
+    cuts,
+    edges,
+    showRate,
+  }: { rows: Row[]; cuts: number[]; edges: number[]; showRate: boolean } = $props();
   let bucket = $state(-1),
     hover = $state(-1);
-  let series = $derived.by(() => {
-    const bins = Array.from({ length: 10 }, (_, i) => ({
-      label: i === 0 ? '5–10' : i === 9 ? '90+' : i * 10 + '–' + (i + 1) * 10,
-      n: 0,
-      w: 0,
-      g: 0,
-    }));
-    for (const r of rows) {
-      if (bucket !== -1 && r.bucket !== bucket) continue;
-      const bin = bins[Math.min(9, parseInt(r.name) / 10)];
-      bin.n += r.picks;
-      bin.w += r.wins;
-      bin.g += r.games;
-    }
-    return bins.map((v) => ({ ...v, pct: v.n ? (v.w / v.n) * 100 : 0 }));
-  });
-  let peak = $derived(Math.max(...series.map((r) => r.g)));
-  let chosen = $derived(series[hover] ?? series.find((r) => r.g === peak)!);
+  let series = $derived(durationBins(rows, edges, bucket));
+  let peak = $derived(Math.max(...series.map((r) => r.games)));
+  let chosen = $derived(series[hover] ?? series.find((r) => r.games === peak)!);
+  let width = $derived(100 / series.length);
 </script>
 
 <section class="panel duration">
@@ -39,10 +31,10 @@
     </div>
   </div>
   <div class="readout">
-    <b>{chosen.label} min</b> · {chosen.g.toLocaleString('en-US')}
-    {chosen.g === 1 ? 'game' : 'games'}
-    {#if showRate && chosen.n}
-      · <strong>{chosen.pct.toFixed(1)}%</strong> · {chosen.w}W {chosen.n - chosen.w}L{/if}
+    <b>{chosen.label} min</b> · {chosen.games.toLocaleString('en-US')}
+    {chosen.games === 1 ? 'game' : 'games'}
+    {#if showRate && chosen.picks}
+      · <strong>{chosen.rate.toFixed(1)}%</strong> · {chosen.wins}W {chosen.picks - chosen.wins}L{/if}
   </div>
   <div class="plot" class:single={!showRate}>
     {#each [0, 25, 50, 75, 100] as tick}
@@ -56,25 +48,25 @@
         onfocus={() => (hover = i)}
         onclick={() => (hover = i)}
         onmouseenter={() => (hover = i)}
-        aria-label="{r.label} minutes, {r.g} {r.g === 1 ? 'game' : 'games'}{showRate && r.n
-          ? ', ' + r.pct.toFixed(1) + '% win rate'
+        aria-label="{r.label} minutes, {r.games} {r.games === 1 ? 'game' : 'games'}{showRate && r.picks
+          ? ', ' + r.rate.toFixed(1) + '% win rate'
           : ''}"
       >
-        <i style:height={(100 * r.g) / Math.max(1, peak) + '%'}></i>
-        {#if showRate && r.n}<em style:bottom={r.pct + '%'} class:thin={r.n < 20}></em>{/if}
-        <small>{i === 0 ? 5 : i * 10}{i === 9 ? '+' : ''}</small>
+        <i style:height={(100 * r.games) / Math.max(1, peak) + '%'}></i>
+        {#if showRate && r.picks}<em style:bottom={r.rate + '%'} class:thin={r.picks < 20}></em>{/if}
+        <small>{r.start}{i === series.length - 1 ? '+' : ''}</small>
       </button>
     {/each}
     {#if showRate}
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
         {#each series as r, i}
-          {#if i > 0 && r.n && series[i - 1].n}
+          {#if i > 0 && r.picks && series[i - 1].picks}
             <line
-              x1={10 * i - 5}
-              x2={10 * i + 5}
-              y1={100 - series[i - 1].pct}
-              y2={100 - r.pct}
-              stroke-dasharray={Math.min(r.n, series[i - 1].n) < 20 ? '4 4' : 'none'}
+              x1={width * (i - 0.5)}
+              x2={width * (i + 0.5)}
+              y1={100 - series[i - 1].rate}
+              y2={100 - r.rate}
+              stroke-dasharray={Math.min(r.picks, series[i - 1].picks) < 20 ? '4 4' : 'none'}
             />
           {/if}
         {/each}

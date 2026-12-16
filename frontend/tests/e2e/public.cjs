@@ -88,6 +88,9 @@ async function checkPreviews(browser, origin) {
     const repo = page.locator('footer').getByRole('link', { name: 'View on GitHub' });
     assert.equal(await repo.getAttribute('href'), 'https://github.com/jerkeeler/aoestats-next');
     assert(await repo.locator('svg[aria-hidden=true]').isVisible());
+    const creator = page.locator('footer').getByRole('link', { name: 'jerbot' });
+    assert.equal(await creator.getAttribute('href'), 'https://jerbot.games');
+    assert.match(await page.locator('.highlights').innerText(), /Most played map[\s\S]*\d+\.\d% of games/);
     assert.match(response.headers()['content-security-policy'], /frame-ancestors 'none'/);
     assert.match(response.headers()['content-security-policy'], /script-src [^;]*'nonce-/);
     assert.equal(await page.locator('script[src*="plausible"]').count(), 0);

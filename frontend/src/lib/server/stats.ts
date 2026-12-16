@@ -42,7 +42,8 @@ const fields: Record<string, string> = {
   civs: 'civ',
   maps: 'map',
   players: 'participant',
-  duration: "(floor(seconds/600)*10)::int::text || '–' || (floor(seconds/600)*10+10)::int::text || ' min'",
+  // Match the 5-minute bins in duration.ts.
+  duration: "(floor(seconds/300)*5)::int::text || '–' || (floor(seconds/300)*5+5)::int::text || ' min'",
   opponent: 'opponent',
 };
 export type Pair = { name: string; opponent: string; pairs: number; wins: number; bucket: number };
