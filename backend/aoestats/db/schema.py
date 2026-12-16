@@ -40,8 +40,10 @@ def init(c):
         "create index if not exists game_mod_start on game(gamemod_id,started) where gamemod_id is not null"
     )
     if upgrading_legacy:
-        c.exec_driver_sql("""update game g set patch_locked=true from legacy.web_match m
-          where g.id='r:'||m.game_id and m.patch_id is not null and g.patch is not null""")
+        c.exec_driver_sql(
+            """update game g set patch_locked=true from legacy.web_match m
+          where g.id='r:'||m.game_id and m.patch_id is not null and g.patch is not null"""
+        )
         c.exec_driver_sql("""update patch p set url=coalesce(to_jsonb(m)->>'url',''),
           description=coalesce(to_jsonb(m)->>'description','')
           from legacy.web_patch m where p.number=m.number""")

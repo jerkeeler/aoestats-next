@@ -83,10 +83,12 @@ def test_patch_edit_renumbers_and_reassigns(conn):
     run = conn.exec_driver_sql
     run("""insert into patch(number,released,gamemod_id,published) values
         (12345,'2026-01-01',200,true),(12346,'2026-02-01',201,true)""")
-    run("""insert into game(id,mode,started,patch,patch_locked,seconds,size,elo,mirror) values
+    run(
+        """insert into game(id,mode,started,patch,patch_locked,seconds,size,elo,mirror) values
         ('r:1','random_map','2026-02-02',12346,false,600,2,1400,false),
         ('r:2','random_map','2026-02-02',12346,true,600,2,1400,false),
-        ('r:3','random_map','2026-02-05',12346,false,600,2,1400,false)""")
+        ('r:3','random_map','2026-02-05',12346,false,600,2,1400,false)"""
+    )
     refresh(conn, full=True)
     uid = run(
         "insert into users(steam_id) values('76561198000000001') returning id"

@@ -207,23 +207,33 @@ def load_pair(c, folder):
         "select count(*) from members m where not exists(select from incoming where id=m.game)"
     ).scalar()
     # Redux used <= end for players and < end for matches. Only take players belonging to this week's games.
-    if run("""select exists(select i.id from incoming i left join members m on i.id=m.game group by i.id
-      having count(m.game)<>i.size or count(distinct m.profile_id)<>count(m.profile_id) or i.size<2)""").scalar():
+    if run(
+        """select exists(select i.id from incoming i left join members m on i.id=m.game group by i.id
+      having count(m.game)<>i.size or count(distinct m.profile_id)<>count(m.profile_id) or i.size<2)"""
+    ).scalar():
         raise ValueError("Missing or duplicate players")
-    run("""insert into catalog select distinct m.civ,m.slug from members m join incoming i on m.game=i.id
-      where m.civ like 'parquet:%%' and m.slug is not null and m.slug<>'' on conflict do nothing""")
+    run(
+        """insert into catalog select distinct m.civ,m.slug from members m join incoming i on m.game=i.id
+      where m.civ like 'parquet:%%' and m.slug is not null and m.slug<>'' on conflict do nothing"""
+    )
     run(
         """insert into patch(number,released,published) select patch,min(started at time zone 'UTC')::date,true from incoming where patch is not null group by patch on conflict do nothing"""
     )
-    run("""create temporary table added on commit drop as with ids as (
+    run(
+        """create temporary table added on commit drop as with ids as (
       insert into game(id,mode,patch,started,seconds,elo,map,mirror,size,replay_enhanced,source_fields,patch_locked)
-      select *,patch is not null from incoming on conflict do nothing returning id) select id from ids""")
+      select *,patch is not null from incoming on conflict do nothing returning id) select id from ids"""
+    )
     added = run("select count(*) from added").scalar()
-    run("""insert into seat(game,civ,team,won,rating,profile_id,replay_summary,source_fields)
-      select game,civ,team,won,rating,profile_id,replay_summary,source_fields from members join added on id=game""")
+    run(
+        """insert into seat(game,civ,team,won,rating,profile_id,replay_summary,source_fields)
+      select game,civ,team,won,rating,profile_id,replay_summary,source_fields from members join added on id=game"""
+    )
     if added < counted:
-        run("""update seat s set replay_summary=m.replay_summary from members m join incoming i on i.id=m.game
-        where s.game=m.game and s.profile_id=m.profile_id and s.replay_summary is null and m.replay_summary is not null""")
+        run(
+            """update seat s set replay_summary=m.replay_summary from members m join incoming i on i.id=m.game
+        where s.game=m.game and s.profile_id=m.profile_id and s.replay_summary is null and m.replay_summary is not null"""
+        )
         run(
             """update game g set replay_enhanced=true from incoming i where g.id=i.id and i.replay_enhanced and g.replay_enhanced is not true"""
         )

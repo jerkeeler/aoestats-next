@@ -99,8 +99,10 @@ def test_worker_and_owner_permissions(provisioned):
     run("set local role aoestats_admin")
     run("""insert into users(steam_id) values ('76561198000000001')""")
     run("""insert into news(released,changes) values(current_date,'{}')""")
-    run("""insert into patch_review(status,number,url,description,started_at,reviewed_by)
-        select 'approved',3456,'','Test release','2022-01-01',id from users""")
+    run(
+        """insert into patch_review(status,number,url,description,started_at,reviewed_by)
+        select 'approved',3456,'','Test release','2022-01-01',id from users"""
+    )
     denied(c, "delete from patch")
     denied(c, "select * from inbox")
     denied(c, "select * from seat")

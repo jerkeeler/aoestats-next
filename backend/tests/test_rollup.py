@@ -34,10 +34,12 @@ def test_incremental_duration_and_state(conn):
 
 
 def test_exact_bands(conn):
-    conn.exec_driver_sql("""insert into game(id,mode,map,mirror,seconds,size,elo)
+    conn.exec_driver_sql(
+        """insert into game(id,mode,map,mirror,seconds,size,elo)
     values ('a','random_map','arena',false,600,2,999.5),('b','random_map','arena',false,600,2,1000),
     ('c','random_map','arena',false,600,2,1000.25),('d','custom','arena',false,600,2,999),
-    ('e','random_map','arena',true,600,2,1200),('f','random_map','arena',false,100,2,999)""")
+    ('e','random_map','arena',true,600,2,1200),('f','random_map','arena',false,100,2,999)"""
+    )
     conn.exec_driver_sql(
         """insert into seat(game,civ,won,team) select id,'redux:5',winner,winner::int from game cross join (values(true),(false)) x(winner)"""
     )

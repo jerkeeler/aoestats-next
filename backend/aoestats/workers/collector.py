@@ -23,13 +23,11 @@ LADDERS = [int(n) for n in os.getenv("LADDERS", "3,4,13,14,1,2,15,16").split(","
 
 
 def setup(c):
-    if not c.exec_driver_sql(
-        """select to_regclass('public.stats_state') is not null
+    if not c.exec_driver_sql("""select to_regclass('public.stats_state') is not null
         and to_regclass('public.poll_cursor') is not null
         and to_regclass('public.poll_page') is not null
         and exists(select from pg_attribute where attrelid=to_regclass('public.game')
-            and attname='gamemod_id' and not attisdropped)"""
-    ).scalar():
+            and attname='gamemod_id' and not attisdropped)""").scalar():
         init(c)
     refresh(c)
 
@@ -71,8 +69,10 @@ def cycle(db, client, pages):
             with db.connect() as c:
                 known = dict(
                     c.execute(
-                        sa.text("""select profile,changed from poll_cursor
-                    where ladder=:l and profile=any(:p) and checked>now()-interval '24 hours'"""),
+                        sa.text(
+                            """select profile,changed from poll_cursor
+                    where ladder=:l and profile=any(:p) and checked>now()-interval '24 hours'"""
+                        ),
                         {"l": ladder, "p": list(profiles)},
                     ).all()
                 )
@@ -101,8 +101,10 @@ def cycle(db, client, pages):
                     for p in ids:
                         if p in seen:
                             c.execute(
-                                sa.text("""insert into poll_cursor(ladder,profile,changed) values(:l,:p,:d)
-                            on conflict(ladder,profile) do update set checked=now(),changed=excluded.changed"""),
+                                sa.text(
+                                    """insert into poll_cursor(ladder,profile,changed) values(:l,:p,:d)
+                            on conflict(ladder,profile) do update set checked=now(),changed=excluded.changed"""
+                                ),
                                 {"l": ladder, "p": p, "d": profiles[p]},
                             )
             next_start = (

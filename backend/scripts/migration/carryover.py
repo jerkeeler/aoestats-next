@@ -25,10 +25,10 @@ def stage(source, dest):
     if source.execute("select to_regclass('legacy.web_match')").fetchone()[0]:
         raise ValueError("Expected a collector database, not a Redux import")
     counts = {}
-    has_mod = source.execute("""select exists(select from information_schema.columns
-        where table_schema='public' and table_name='game' and column_name='gamemod_id')""").fetchone()[
-        0
-    ]
+    has_mod = source.execute(
+        """select exists(select from information_schema.columns
+        where table_schema='public' and table_name='game' and column_name='gamemod_id')"""
+    ).fetchone()[0]
     for name, columns in COLUMNS.items():
         if name == "game":
             columns += ",gamemod_id" if has_mod else ",null::integer as gamemod_id"
@@ -76,9 +76,11 @@ def merge(c):
     run("create unique index on carry_game(id)")
     # Count all mismatches. EXISTS optimizes for an early exit and can scan
     # every staged seat once per game when the entire snapshot is valid.
-    if run("""select count(*) from carry_game g left join
+    if run(
+        """select count(*) from carry_game g left join
              (select game, count(*) n from carry_seat group by game) s on g.id=s.game
-             where g.size is null or g.size<2 or s.n is distinct from g.size""").scalar():
+             where g.size is null or g.size<2 or s.n is distinct from g.size"""
+    ).scalar():
         raise ValueError("Missing or mismatched player rows")
     run("insert into catalog select * from carry_catalog on conflict do nothing")
     raw = run("""insert into inbox select * from carry_inbox on conflict(id) do update

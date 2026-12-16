@@ -53,16 +53,12 @@ def deliver(db):
     if not os.getenv("DISCORD_WEBHOOK_URL"):
         return
     with db.begin() as c:
-        row = (
-            c.exec_driver_sql("""
+        row = c.exec_driver_sql("""
             select * from patch_review where match_id is not null
               and discord_status is distinct from status
               and (status='pending' or discord_message_id is not null)
             order by id limit 1 for update skip locked
-        """)
-            .mappings()
-            .first()
-        )
+        """).mappings().first()
         if row:
             try:
                 message = send(alert_text(row), row["discord_message_id"])
