@@ -35,7 +35,8 @@ export function metadata(result: Awaited<ReturnType<typeof report>>) {
   const sample = matches.toLocaleString('en-US') + (matches === 1 ? ' match' : ' matches');
   const ranked = (title: string, summary: string) => ({
     title: title + ' · Age of Empires II · aoestats',
-    description: result.warning || `${matches ? summary : 'No matches for this selection.'} ${selectionTitle(f)}.`,
+    description:
+      result.warning || `${matches ? summary : 'No matches for this selection.'} ${selectionTitle(f)}.`,
   });
   if (page === 'insights')
     return ranked(

@@ -25,7 +25,8 @@ export function filters(q: URLSearchParams) {
   }
   const min = q.get('min') ? number(q.get('min')!) : null;
   const max = q.get('max') ? number(q.get('max')!) : null;
-  if (min !== null && max !== null && min >= max) throw Error('The upper Elo rating must be higher than the lower rating.');
+  if (min !== null && max !== null && min >= max)
+    throw Error('The upper Elo rating must be higher than the lower rating.');
   const cuts = q.get('cuts')?.trim()
     ? q
         .get('cuts')!

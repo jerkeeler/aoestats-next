@@ -266,7 +266,8 @@
           <div class="category">
             {quadrant(active, current)} · {active.games.toLocaleString('en-US')}
             {active.games === 1 ? 'game' : 'games'}
-            {#if active.games !== active.picks} · {active.picks.toLocaleString('en-US')} picks{/if}
+            {#if active.games !== active.picks}
+              · {active.picks.toLocaleString('en-US')} picks{/if}
           </div>
           <div class="values">
             <div>Win rate<b>{active.rate.toFixed(2)}%</b></div>
@@ -287,7 +288,9 @@
                 aria-label={'Patch ' +
                   patchLabel(release.id) +
                   ', ' +
-                  (point ? point.rate.toFixed(1) + '% win rate, ' + point.picks + ' picks' : 'no qualifying picks')}
+                  (point
+                    ? point.rate.toFixed(1) + '% win rate, ' + point.picks + ' picks'
+                    : 'no qualifying picks')}
               >
                 <span>{patchLabel(release.id)}</span>
                 <div>
@@ -308,9 +311,9 @@
   </div>
   {#if current.points.length}
     <div class="note">
-      Only civilizations with at least {minGames} games are shown. Pick rates include all picks.
-      Dashed lines show the visible civilizations’ average pick rate ({current.meanShare.toFixed(2)}%) and
-      average win rate with a 50% floor ({current.meanWin.toFixed(2)}%).{' '}{#if spread}
+      Only civilizations with at least {minGames} games are shown. Pick rates include all picks. Dashed lines show
+      the visible civilizations’ average pick rate ({current.meanShare.toFixed(2)}%) and average win rate with
+      a 50% floor ({current.meanWin.toFixed(2)}%).{' '}{#if spread}
         Dots show exact values where crests overlap.{/if}
     </div>
   {/if}

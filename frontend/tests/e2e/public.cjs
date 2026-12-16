@@ -13,10 +13,13 @@ async function checkPreviews(browser, origin) {
   assert((await robots.text()).includes('Sitemap: ' + site + '/sitemap.xml'));
   const sitemap = await bot.request.get(origin + '/sitemap.xml');
   assert.match(sitemap.headers()['content-type'], /application\/xml/);
-  const urls = await bot.evaluate((xml) => {
-    const doc = new DOMParser().parseFromString(xml, 'application/xml');
-    return [...doc.querySelectorAll('urlset > url > loc')].map((loc) => loc.textContent);
-  }, await sitemap.text());
+  const urls = await bot.evaluate(
+    (xml) => {
+      const doc = new DOMParser().parseFromString(xml, 'application/xml');
+      return [...doc.querySelectorAll('urlset > url > loc')].map((loc) => loc.textContent);
+    },
+    await sitemap.text(),
+  );
   assert.equal(new Set(urls).size, urls.length);
   assert(urls.every((url) => url.startsWith(site + '/') && !/[?#]|\/api|\/tournaments|\/admin/.test(url)));
 
@@ -84,7 +87,10 @@ async function checkPreviews(browser, origin) {
     });
     const response = await page.goto(origin, { waitUntil: 'networkidle' });
     assert.equal(response.status(), 200);
-    await page.getByText(/Sample data/i).first().waitFor();
+    await page
+      .getByText(/Sample data/i)
+      .first()
+      .waitFor();
     const repo = page.locator('footer').getByRole('link', { name: 'View on GitHub' });
     assert.equal(await repo.getAttribute('href'), 'https://github.com/jerkeeler/aoestats-next');
     assert(await repo.locator('svg[aria-hidden=true]').isVisible());
@@ -96,16 +102,24 @@ async function checkPreviews(browser, origin) {
     assert.equal(await page.locator('script[src*="plausible"]').count(), 0);
     assert.equal(await page.evaluate(() => typeof window.plausible), 'undefined');
     assert(scripts.length > 0);
-    const privateData = /\/(admin|login)\b|aoe_session|steamcommunity\.com|ADMIN_STEAM_ID|DATABASE_URL|patch_review|profile_id|source_fields|replay_summary_raw/i;
+    const privateData =
+      /\/(admin|login)\b|aoe_session|steamcommunity\.com|ADMIN_STEAM_ID|DATABASE_URL|patch_review|profile_id|source_fields|replay_summary_raw/i;
     for (const body of [await response.text(), ...(await Promise.all(scripts))])
       assert(!privateData.test(body), 'Private names in public HTML or browser bundle');
     for (const route of [
-      '/admin', '/admin/patches', '/admin/changelog', '/admin/patches/__data.json',
-      '/admin/logout', '/login', '/login/callback',
+      '/admin',
+      '/admin/patches',
+      '/admin/changelog',
+      '/admin/patches/__data.json',
+      '/admin/logout',
+      '/login',
+      '/login/callback',
     ]) {
       for (const method of ['GET', 'POST']) {
         const result = await page.request.fetch(origin + route, {
-          method, maxRedirects: 0, headers: { origin, cookie: 'aoe_session=' + '0'.repeat(64) },
+          method,
+          maxRedirects: 0,
+          headers: { origin, cookie: 'aoe_session=' + '0'.repeat(64) },
         });
         assert.equal(result.status(), 404, method + ' ' + route);
         assert(!result.headers()['set-cookie'] && !result.headers().location);

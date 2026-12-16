@@ -4,8 +4,17 @@ import { resolve, join } from 'node:path';
 export const directory = resolve(process.env.DUMP_DIR || '../backups/public');
 const columns = {
   'matches.parquet': [
-    'game_id', 'leaderboard', 'patch', 'started_timestamp', 'duration', 'duration_seconds',
-    'avg_elo', 'map', 'mirror', 'num_players', 'replay_enhanced',
+    'game_id',
+    'leaderboard',
+    'patch',
+    'started_timestamp',
+    'duration',
+    'duration_seconds',
+    'avg_elo',
+    'map',
+    'mirror',
+    'num_players',
+    'replay_enhanced',
   ],
   'players.parquet': ['game_id', 'civ_key', 'civ', 'team', 'winner', 'old_rating'],
 };

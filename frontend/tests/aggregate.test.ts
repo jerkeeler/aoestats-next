@@ -51,7 +51,11 @@ test('exact Elo cutoffs, team pairings, repeated picks, unknown civs and mirrors
 test('comparison patches count distinct games even with repeated teammates and multiple blocks', () => {
   const f = filters(new URLSearchParams('patch=3'));
   const { trends, matches } = aggregate([block, block], catalog, {
-    page: 'insights', detail: '', f, recent: ['3', '2'], eloBands: [],
+    page: 'insights',
+    detail: '',
+    f,
+    recent: ['3', '2'],
+    eloBands: [],
   });
   expect(matches).toBe(0);
   expect(trends.find((r) => r.name === 'britons')).toMatchObject({ patch: '2', games: 10, picks: 20 });

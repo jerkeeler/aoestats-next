@@ -6,7 +6,10 @@
 
 <svelte:head>
   <title>{page.status} · {heading} · aoestats</title>
-  <meta name="description" content={heading + '. Return to the Age of Empires II civilization rankings on aoestats.'} />
+  <meta
+    name="description"
+    content={heading + '. Return to the Age of Empires II civilization rankings on aoestats.'}
+  />
   <meta name="robots" content="noindex" />
 </svelte:head>
 

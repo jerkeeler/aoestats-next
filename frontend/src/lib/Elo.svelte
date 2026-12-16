@@ -88,8 +88,14 @@
   .bar {
     padding-inline: 0;
   }
-  small a { color: inherit; text-decoration: underline dotted; text-underline-offset: 3px; }
-  small a:hover { color: var(--accent); }
+  small a {
+    color: inherit;
+    text-decoration: underline dotted;
+    text-underline-offset: 3px;
+  }
+  small a:hover {
+    color: var(--accent);
+  }
   small,
   p {
     color: var(--muted);

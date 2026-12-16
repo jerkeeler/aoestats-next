@@ -6,7 +6,9 @@
 
 <header>
   <div class="wrap">
-    <a class="brand" href="/admin/patches"><img src="/favicon.png" width="32" height="32" alt="" />aoestats</a>
+    <a class="brand" href="/admin/patches">
+      <img src="/favicon.png" width="32" height="32" alt="" />aoestats
+    </a>
     <nav aria-label="Administration">
       <a href="/admin/patches" aria-current={page.url.pathname === '/admin/patches' ? 'page' : undefined}>
         Patches

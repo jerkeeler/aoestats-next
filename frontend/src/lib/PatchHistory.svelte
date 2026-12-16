@@ -48,11 +48,7 @@
       <span>Latest {calendar.length} {calendar.length === 1 ? 'patch' : 'patches'}</span>
     {/if}
     {#if cuts.length}
-      <select
-        aria-label="Patch history Elo"
-        bind:value={bucket}
-        onchange={() => (focus = -1)}
-      >
+      <select aria-label="Patch history Elo" bind:value={bucket} onchange={() => (focus = -1)}>
         <option value={-1}>All Elo bands</option>
         {#each Array(cuts.length + 1) as _, i}<option value={i}>{band(i, cuts)}</option>{/each}
       </select>

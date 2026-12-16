@@ -188,8 +188,7 @@ export function aggregate(blocks: Block[], catalog: Map<string, string>, selecti
   if (civs.length) rows.civs = table('civs', names, civs);
   if (mapRows.length) rows.maps = table('maps', maps, mapRows);
   if (opponents.length) rows.opponent = table('opponent', names, opponents);
-  if (duration.length)
-    rows.duration = table('duration', BIN_NAMES, duration);
+  if (duration.length) rows.duration = table('duration', BIN_NAMES, duration);
   if (rows.civs && page !== 'insights') rankRows(rows.civs, samples, releases);
   let detailStats: DetailStats | null = null;
   if (mapDetail && matches)

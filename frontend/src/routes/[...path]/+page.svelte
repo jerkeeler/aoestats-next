@@ -227,15 +227,16 @@
       </p>
       <h2 id="confidence">What does the 95% confidence interval mean?</h2>
       <p>
-        In Win rate by Elo, the dot is the observed win rate. The line shows a range of plausible win rates.
-        A wider line means more uncertainty, often because fewer games were played.
+        In Win rate by Elo, the dot is the observed win rate. The line shows a range of plausible win rates. A
+        wider line means more uncertainty, often because fewer games were played.
       </p>
       <p>
-        We use the <a href="https://www.itl.nist.gov/div898/handbook/prc/section2/prc241.htm">Wilson score method</a>.
-        For example, 50 wins in 100 picks gives a win rate of 50% and a 95% confidence interval of about
+        We use the <a href="https://www.itl.nist.gov/div898/handbook/prc/section2/prc241.htm">
+          Wilson score method
+        </a>. For example, 50 wins in 100 picks gives a win rate of 50% and a 95% confidence interval of about
         40.4% to 59.6%. If we repeated the sampling many times with independent picks, about 95% of the
-        intervals would contain the true win rate. Teammates share outcomes and players can appear more
-        than once, so the chart may understate uncertainty.
+        intervals would contain the true win rate. Teammates share outcomes and players can appear more than
+        once, so the chart may understate uncertainty.
       </p>
       <h2>Why does a civilization say Unknown?</h2>
       <p>We keep the original ID until we can match it to a name. Earlier games update automatically.</p>
@@ -243,10 +244,14 @@
   {:else if data.page === 'api-info'}
     <section class="panel prose">
       <h2>Ranked statistics</h2>
-      <p>GET <a data-sveltekit-reload href="/api/stats?min=800&cuts=1200,1600">/api/stats?min=800&amp;cuts=1200,1600</a></p>
       <p>
-        Use mode, patch, map, min, max and mirrors. The API also accepts optional cuts. The response includes match
-        count, applied filters and rows by civilization and map. Buckets start at zero.
+        GET <a data-sveltekit-reload href="/api/stats?min=800&cuts=1200,1600">
+          /api/stats?min=800&amp;cuts=1200,1600
+        </a>
+      </p>
+      <p>
+        Use mode, patch, map, min, max and mirrors. The API also accepts optional cuts. The response includes
+        match count, applied filters and rows by civilization and map. Buckets start at zero.
       </p>
     </section>
   {:else if data.page === 'changelog'}
@@ -278,7 +283,9 @@
             Patch<select name="patch">
               <option value="all" selected={f.patch === 'all'}>
                 All patches
-              </option>{#each data.patches as num}<option value={num} selected={f.patch === num}>{patchName(num)}</option>{/each}
+              </option>{#each data.patches as num}<option value={num} selected={f.patch === num}>
+                  {patchName(num)}
+                </option>{/each}
             </select>
           </label>
           <label>
@@ -447,7 +454,9 @@
     </select>
   </div>
   <div class="health">
-    {#if !home}<span><strong>{data.site.total.toLocaleString('en-US')}</strong> matches in database</span>{/if}
+    {#if !home}<span>
+        <strong>{data.site.total.toLocaleString('en-US')}</strong> matches in database
+      </span>{/if}
     {#if data.site.updated}<span>
         Stats updated <time datetime={data.site.updated}>
           {longDate(data.site.updated)} · {data.site.updated.slice(11, 16)} UTC
@@ -554,10 +563,14 @@
     animation: turn 1s linear infinite;
   }
   @keyframes turn {
-    to { transform: rotate(360deg); }
+    to {
+      transform: rotate(360deg);
+    }
   }
   @media (prefers-reduced-motion: reduce) {
-    .loading { animation: none; }
+    .loading {
+      animation: none;
+    }
   }
 
   .older summary {

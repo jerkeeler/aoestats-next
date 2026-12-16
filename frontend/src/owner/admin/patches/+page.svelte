@@ -8,7 +8,10 @@
 
 <svelte:head>
   <title>Patch review · aoestats</title>
-  <meta name="description" content="Review Age of Empires II builds and manage patches for aoestats ranked statistics." />
+  <meta
+    name="description"
+    content="Review Age of Empires II builds and manage patches for aoestats ranked statistics."
+  />
   <meta name="robots" content="noindex,nofollow" />
 </svelte:head>
 
@@ -137,7 +140,11 @@
       />
     </label>
     <label class="wide">
-      Description (2–3 words recommended)<input name="description" maxlength="300" value={hint?.description ?? ''} />
+      Description (2–3 words recommended)<input
+        name="description"
+        maxlength="300"
+        value={hint?.description ?? ''}
+      />
     </label>
     {#if !row}
       <label>
