@@ -77,6 +77,15 @@ The tournament pages and `/api-info` are accessible by direct URL even though th
 
 ### Verification
 
+After `npm ci --ignore-scripts` in `frontend/`, install the Git hook once per checkout. Run both commands from the repository root.
+
+```sh
+uv run --project backend --locked pre-commit install
+uv run --project backend --locked pre-commit run --all-files
+```
+
+The hook runs Black on staged Python files and Prettier on staged JavaScript, TypeScript and Svelte files. If either formatter changes files, review and stage the edits before retrying the commit. GitHub Actions runs the same hooks on all tracked files and blocks image builds and publication until formatting passes.
+
 Run these commands from the root with the demo environment above. Stop the dev server before building. Python tests require a database ending in `_test`. The frontend checks cover both the public and owner route trees.
 
 ```sh
