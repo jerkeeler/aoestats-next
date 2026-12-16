@@ -95,8 +95,10 @@ const { chromium } = require('playwright'),
       await p.waitForURL('**/civs/britons?**');
       assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
       assert.equal(await p.getByLabel('Game length Elo').count(), 0);
+      // Team Random Map civ pages split game length at 30, 40, 50 and 60 minutes.
+      assert.equal(await p.locator('.duration .plot button').count(), 5);
       await p.locator('.duration .plot button').nth(2).click();
-      assert.match(await p.locator('.duration .readout').innerText(), /20–30/);
+      assert.match(await p.locator('.duration .readout').innerText(), /40–50/);
       if (width === 390 && !(await p.locator('.apply').isVisible())) await p.locator('.mobile-filter').click();
       await p.getByLabel('Up to').fill('800');
       await p.locator('.apply').click();

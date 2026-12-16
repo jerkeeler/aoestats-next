@@ -11,6 +11,7 @@
   import HeatMap from '../../lib/HeatMap.svelte';
   import Elo from '../../lib/Elo.svelte';
   import Duration from '../../lib/Duration.svelte';
+  import { durationEdges } from '../../lib/duration';
   import DetailSummary from '../../lib/DetailSummary.svelte';
   import Highlights from '../../lib/Highlights.svelte';
   import PatchHistory from '../../lib/PatchHistory.svelte';
@@ -359,6 +360,7 @@
             <Duration
               rows={data.rows.duration}
               cuts={f.cuts}
+              edges={durationEdges(data.page, f.mode)}
               showRate={data.page === 'civs'}
             />{#if data.rows.rating}<Elo rows={data.rows.rating} cuts={data.eloBands} />{/if}
           </div>{/if}
