@@ -116,6 +116,29 @@ In another terminal, repeat the first [demo block](#run-locally) to set the envi
 
 For worker, SQL grant, queue or image changes, run `sh tests/live/run.sh` from the root. Docker may need registry access to build the images. The suite runs on an isolated network with [synthetic responses](tests/live/aoestats_provider.py) and removes its temporary stack and volumes. It covers retries, duplicate delivery, database permissions, public routes and weekly exports. Live session acceptance and renewal need a separate operational check. For `ops/deploy` changes, run `sh tests/live/deploy.sh`. It needs no Docker and runs in CI.
 
+### Database migrations
+
+Define application tables, constraints and indexes in [SQLAlchemy Core](backend/aoestats/db/models.py). Commit an [Alembic revision](backend/migrations/versions) with each schema change. Keep PostgreSQL views and permissions in [access.sql](backend/aoestats/db/access.sql). The [Redux importer](MIGRATION.md) copies external schemas separately into `legacy`.
+
+Work in `backend/` with `DATABASE_URL` pointing at a disposable development database. Start at the current head, edit the model, then generate a revision.
+
+```sh
+uv run python -m aoestats.db.schema
+# Edit aoestats/db/models.py here.
+uv run alembic revision --autogenerate -m "Describe the schema change"
+```
+
+Review the generated upgrade and downgrade. Check renames, constraints, defaults, locks and any data backfill by hand. Keep historical revisions independent of future model changes. Test with representative data, including failure and retry. Use the previous revision ID when testing a downgrade. Revision `0001` protects adopted data by refusing to drop the baseline.
+
+```sh
+uv run alembic upgrade head
+uv run alembic current --check-heads
+uv run alembic check
+DATABASE_URL="${TEST_DATABASE_URL:?}" uv run pytest
+```
+
+The Alembic CLI changes the schema. The standalone schema command also syncs the civilization catalog and invalidates cached reports. Run it before starting standalone collectors. For a [server release](docs/AGENT-ROLLOUT.md#routine-releases), use `ops/deploy`. The init service also refreshes statistics and provisions views and grants in the same transaction.
+
 ### Register a civilization
 
 Check for unmatched IDs in the intended development database.

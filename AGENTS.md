@@ -6,6 +6,7 @@ Start with [architecture and decisions](docs/ARCHITECTURE.md) for the path from 
 | --- | --- |
 | Watch real games locally or diagnose processing lag | [Local lobby runbook](docs/LOCAL-LIVE.md) |
 | Change filters, rankings or query performance | [Statistics decisions](docs/ARCHITECTURE.md#statistics-and-counts) and [benchmark](PERFORMANCE.md) |
+| Change tables, constraints or indexes | [SQLAlchemy models and Alembic migrations](README.md#database-migrations) |
 | Review builds, change patches or use the owner site | [Patch operations](PATCHES.md) |
 | Import history, restore data or verify backups | [Migration and recovery](MIGRATION.md) |
 | Release to the server | Run `ops/deploy` on the server. See [routine releases](docs/AGENT-ROLLOUT.md#routine-releases), the [operator plan](docs/ROLLOUT.md) and [review](docs/REVIEW.md) |

@@ -99,11 +99,13 @@ ops/deploy
 
 The command refuses a dirty checkout, a concurrent deploy and any commit that is not on `origin/main`. It fetches and checks out the release, runs `ops/check_topology.py --siblings` and `ops/preflight`, and pulls the data, web and owner images. A missing image means CI never published that commit, and the command stops before touching running services. It then recreates changed services, appends the release, previous release and image digests to `deploys.log` in the configuration directory, prints the rollback command and runs `ops/smoke aoe`. It includes the owner site when that container exists. Configuration defaults to the sibling `stats-config` directory. Set `STATS_CONFIG` to override it.
 
-The command leaves the PostgreSQL service, Redis, the broker, the private codec checkout and the Caddy route unchanged. The init container applies database migrations. Use the steps below for first installs and route changes. If smoke fails, investigate first. Check schema compatibility before using the printed rollback command. A release older than `ops/deploy` lacks the command. Return from one with `git switch main && git pull --ff-only && ops/deploy`.
+The command leaves the PostgreSQL service, Redis, the broker, the private codec checkout and the Caddy route unchanged. Compose runs the release's init container before web and workers. Init upgrades to Alembic head, syncs the catalog, refreshes statistics and applies views and grants in one transaction. A failed init rolls back the database changes. Inspect the init logs, resolve the cause and rerun `ops/deploy`. If smoke fails after commit, investigate before any rollback.
+
+The first upgrade works from the previous checkout because its deploy script also starts the new init image. Starting with the updated script, `ops/deploy` also runs `alembic current --check-heads` before recording a successful release. Check schema compatibility before using the printed rollback command. Changing the application SHA never downgrades the database automatically. A release older than `ops/deploy` lacks the command. Return from one with `git switch main && git pull --ff-only && ops/deploy`.
 
 ### Daily ranked blocks
 
-The first deployment with date filters rebuilds ranked blocks once under the summary lock. Allow a maintenance window and disk space for the PostgreSQL sort, WAL and replacement blocks. Init preserves pending games and publishes the new views in the same transaction. Use the normal `ops/deploy` command. Keep standalone workers stopped during this upgrade.
+Use **one `ops/deploy`** for the forward upgrade. Verify a backup, keep standalone workers stopped and allow a maintenance window with space for PostgreSQL sort files, WAL and replacement blocks. Revision `0001` adopts existing tables in place. Revision `0002` rebuilds ranked blocks once under the statistics lock. It skips pending IDs so the regular refresh can include those games exactly once. Alembic records the revisions automatically. Never manually stamp an unversioned installation.
 
 **Only when rolling back across this migration**, prepare the database before running the printed command. Earlier workers mix days in the same block, and earlier init scripts cannot remove view columns. Check that the target release already supports patch-based ranked blocks. Verify the backup and the target images first. From the current checkout set `PREVIOUS` to the full target SHA and export `STATS_CONFIG` with the deployment's configuration directory. Stop any standalone jobs.
 
@@ -118,12 +120,11 @@ if [ -n "$(docker ps -aq --filter label=com.docker.compose.project=aoestats-next
 fi
 ops/stack aoe stop beat lobby
 ops/stack aoe stop priority maintenance web
-ops/stack aoe exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d aoe \
-  < backend/scripts/setup/rollback_ranked_days.sql
+ops/stack aoe run --rm --no-deps -T init /app/.venv/bin/alembic downgrade 0001
 ops/deploy "$PREVIOUS"
 ```
 
-The [rollback script](../backend/scripts/setup/rollback_ranked_days.sql) removes the two expanded views and daily metadata in one transaction. It preserves every block, game and pending ID. The previous deployment recreates the views and grants. If deployment fails, keep clients stopped until init succeeds. A subsequent upgrade rebuilds the daily blocks.
+The [downgrade to 0001](../backend/migrations/versions/0002_daily_blocks.py) removes the two expanded views and daily metadata in one transaction. It preserves every block, game and pending ID. The previous deployment recreates the views and grants. If deployment fails, keep clients stopped until init succeeds. A subsequent upgrade rebuilds the daily blocks.
 
 ## 4. aoestats Next installation and updates
 
