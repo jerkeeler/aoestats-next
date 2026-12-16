@@ -99,7 +99,31 @@ ops/deploy
 
 The command refuses a dirty checkout, a concurrent deploy and any commit that is not on `origin/main`. It fetches and checks out the release, runs `ops/check_topology.py --siblings` and `ops/preflight`, and pulls the data, web and owner images. A missing image means CI never published that commit, and the command stops before touching running services. It then recreates changed services, appends the release, previous release and image digests to `deploys.log` in the configuration directory, prints the rollback command and runs `ops/smoke aoe`. It includes the owner site when that container exists. Configuration defaults to the sibling `stats-config` directory. Set `STATS_CONFIG` to override it.
 
-The command leaves PostgreSQL, Redis, the broker, the private codec checkout and the Caddy route unchanged. Use the steps below for those, for first installs and for route changes. If smoke fails, investigate first. Roll back with the printed command when the new release is at fault. A release older than `ops/deploy` lacks the command. Return from one with `git switch main && git pull --ff-only && ops/deploy`.
+The command leaves the PostgreSQL service, Redis, the broker, the private codec checkout and the Caddy route unchanged. The init container applies database migrations. Use the steps below for first installs and route changes. If smoke fails, investigate first. Check schema compatibility before using the printed rollback command. A release older than `ops/deploy` lacks the command. Return from one with `git switch main && git pull --ff-only && ops/deploy`.
+
+### Daily ranked blocks
+
+The first deployment with date filters rebuilds ranked blocks once under the summary lock. Allow a maintenance window and disk space for the PostgreSQL sort, WAL and replacement blocks. Init preserves pending games and publishes the new views in the same transaction. Use the normal `ops/deploy` command. Keep standalone workers stopped during this upgrade.
+
+**Only when rolling back across this migration**, prepare the database before running the printed command. Earlier workers mix days in the same block, and earlier init scripts cannot remove view columns. Check that the target release already supports patch-based ranked blocks. Verify the backup and the target images first. From the current checkout set `PREVIOUS` to the full target SHA and export `STATS_CONFIG` with the deployment's configuration directory. Stop any standalone jobs.
+
+```sh
+set -eu
+export RELEASE="$(git rev-parse HEAD)"
+RELEASE="${PREVIOUS:?}" ops/stack aoe pull init web
+if [ -n "$(docker ps -aq --filter label=com.docker.compose.project=aoestats-next-prod \
+    --filter label=com.docker.compose.service=admin)" ]; then
+  RELEASE="$PREVIOUS" ops/stack owner pull admin
+  ops/stack owner stop admin
+fi
+ops/stack aoe stop beat lobby
+ops/stack aoe stop priority maintenance web
+ops/stack aoe exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d aoe \
+  < backend/scripts/setup/rollback_ranked_days.sql
+ops/deploy "$PREVIOUS"
+```
+
+The [rollback script](../backend/scripts/setup/rollback_ranked_days.sql) removes the two expanded views and daily metadata in one transaction. It preserves every block, game and pending ID. The previous deployment recreates the views and grants. If deployment fails, keep clients stopped until init succeeds. A subsequent upgrade rebuilds the daily blocks.
 
 ## 4. aoestats Next installation and updates
 
@@ -140,4 +164,4 @@ For initial activation or a reviewed route template update, run `ops/edge publis
 
 Run `ops/smoke aoe` immediately after activation or an update. Check both sites externally, including TLS and the www redirect. Confirm statistics, downloads when available, the next scheduled sweep and session renewal for both titles. Record UTC times, image digests, revision set, aggregate health and outstanding checks without credentials. Recheck at 24 hours and after the first weekly export.
 
-For failed initial activation restore prior traffic, drain and run `ops/edge withdraw` and `ops/smoke caddy`. For exposure withdraw immediately. For a failed update, run `ops/deploy <previous SHA>`, and restore the previous private codec revision if it changed. Keep volumes. Escalate any destructive restore decision to the operator.
+For failed initial activation restore prior traffic, drain and run `ops/edge withdraw` and `ops/smoke caddy`. For exposure withdraw immediately. For a failed update, check the [rollback instructions](#routine-releases) and restore the previous private codec revision if it changed. Keep volumes. Escalate any destructive restore decision to the operator.

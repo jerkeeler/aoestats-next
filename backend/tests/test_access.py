@@ -3,12 +3,14 @@
 import logging
 import secrets
 import traceback
+from pathlib import Path
 
 import httpx
 import pytest
 from sqlalchemy.exc import ProgrammingError
 
 from aoestats.db.connection import engine
+from aoestats.db.ranked import install
 from aoestats.db.summary import refresh
 from aoestats.integrations import discord
 from aoestats.integrations.relic.client import request
@@ -123,6 +125,28 @@ def test_worker_and_owner_permissions(provisioned):
     assert run("select patch from game").scalar_one() == 3456
     assert run("select count(*) from seat").scalar() == 2
     assert run("select sum(games) from elo_stats where kind='maps'").scalar() == 1
+
+
+def test_daily_block_rollback_and_reupgrade(provisioned):
+    run = provisioned.exec_driver_sql
+    run("""insert into game(id,mode,map,seconds,size,started) values
+        ('a','random_map','arabia',600,2,'2025-01-01 00:00:00+00')""")
+    run("insert into seat(game,civ,team) values ('a','A',1),('a','B',2)")
+    refresh(provisioned, full=True)
+    legacy = "select id,mode,patch,maps,civs,data from public.ranked_block"
+    before = run(legacy).one()
+    script = Path(__file__).parents[1] / "scripts/setup/rollback_ranked_days.sql"
+    run(script.read_text())
+    run("create view published.ranked_block with (security_barrier=true) as " + legacy)
+    run("""create view published.stats_state as
+        select version,game_count,updated_at,ranked_modes from public.stats_state""")
+    assert run("select * from published.ranked_block").one() == before
+    assert run("select game_count from published.stats_state").scalar() == 1
+    install(provisioned)
+    provision(provisioned)
+    run("set local role aoestats_web")
+    assert run("select day from published.ranked_block").scalar_one() == 20089
+    assert run("select ranked_days from published.stats_state").scalar() is True
 
 
 def test_owner_login_opt_in(provisioned, monkeypatch):

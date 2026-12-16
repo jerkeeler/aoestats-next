@@ -76,6 +76,12 @@ for _ in $(seq 1 45); do
         stack exec -T web node --input-type=module -e '
           import { createHash } from "node:crypto"
           const base = "http://127.0.0.1:3000"
+          // The synthetic game starts exactly at midnight UTC on November 1.
+          for (const [date, matches] of [["2026-10-31", 0], ["2026-11-01", 1], ["2026-11-02", 0]]) {
+            const report = await fetch(base+"/api/stats?from="+date+"&to="+date+"&interval=week")
+            if (!report.ok || (await report.json()).matches !== matches) throw Error("Wrong count on "+date)
+          }
+          console.log("PASS: UTC day boundaries on the restricted ranked API")
           const count = await fetch(base+"/api/match-count")
           if (!count.ok || (await count.json()).total !== 1) throw Error("Incorrect match total")
           const html = await (await fetch(base+"/backups")).text()
