@@ -5,6 +5,7 @@
   import Crest from '../../lib/Crest.svelte';
   import DiscordIcon from '../../lib/DiscordIcon.svelte';
   import GitHubIcon from '../../lib/GitHubIcon.svelte';
+  import GlobeIcon from '../../lib/GlobeIcon.svelte';
   import MapPicker from '../../lib/MapPicker.svelte';
   import MatchTicker from '../../lib/MatchTicker.svelte';
   import HeatMap from '../../lib/HeatMap.svelte';
@@ -450,6 +451,10 @@
           {longDate(data.site.updated)} · {data.site.updated.slice(11, 16)} UTC
         </time>
       </span>{/if}
+  </div>
+  <div class="feedback">
+    Created by
+    <a href="https://jerbot.games" target="_blank" rel="noopener noreferrer">jerbot <GlobeIcon /></a>
   </div>
   <div class="feedback">
     Have questions? Feature requests?
