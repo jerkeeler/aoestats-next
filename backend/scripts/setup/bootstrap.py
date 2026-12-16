@@ -86,8 +86,6 @@ def provision(c):
 
 if __name__ == "__main__":
     with engine().begin() as conn:
-        # Acquire the calendar lock before schema setup takes the summary lock.
-        conn.exec_driver_sql("select pg_advisory_xact_lock(491725)")
         init(conn)
         seed_initial_patch(conn)
         refresh(conn)

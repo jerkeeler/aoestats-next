@@ -15,7 +15,7 @@ def test_polling_rechecks_dates_and_skips_custom(conn, monkeypatch):
 
         connect = begin
 
-    collector.setup(conn)
+    collector.refresh(conn)
     published = []
 
     def record_total(db):
@@ -67,7 +67,7 @@ def test_sweep_returns_lock_even_after_error(conn, monkeypatch):
     from aoestats.workers import collector
 
     db = conn.engine
-    monkeypatch.setattr(collector, "setup", lambda c: None)
+    monkeypatch.setattr(collector, "refresh", lambda c: None)
 
     def cycle(*args):
         raise RuntimeError("test failure")

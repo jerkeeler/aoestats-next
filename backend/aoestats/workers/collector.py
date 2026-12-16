@@ -12,7 +12,6 @@ import sqlalchemy as sa
 from aoestats.db.connection import engine
 from aoestats.db.models import raw
 from aoestats.db.ranked import refresh_modes
-from aoestats.db.schema import init
 from aoestats.db.summary import refresh
 from aoestats.integrations.relic import client as relic
 from aoestats.matches.catalog import is_ranked
@@ -20,16 +19,6 @@ from aoestats.matches.ingest import ingest
 from aoestats.workers.match_count import publish_match_count
 
 LADDERS = [int(n) for n in os.getenv("LADDERS", "3,4,13,14,1,2,15,16").split(",")]
-
-
-def setup(c):
-    if not c.exec_driver_sql("""select to_regclass('public.stats_state') is not null
-        and to_regclass('public.poll_cursor') is not null
-        and to_regclass('public.poll_page') is not null
-        and exists(select from pg_attribute where attrelid=to_regclass('public.game')
-            and attname='gamemod_id' and not attisdropped)""").scalar():
-        init(c)
-    refresh(c)
 
 
 def cycle(db, client, pages):
@@ -153,7 +142,7 @@ def run(db, pages, once):
             return {"already_running": 1}
         lock.commit()
         with db.begin() as c:
-            setup(c)
+            refresh(c)
         while True:
             start = time.monotonic()
             try:

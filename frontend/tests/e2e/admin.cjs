@@ -1,7 +1,7 @@
 // Run after npm run build and npm run build:admin, with DATABASE_URL pointing at a dedicated *_test DB.
 const assert = require('node:assert/strict');
 const { createServer } = require('node:http');
-const { readFileSync } = require('node:fs');
+const { execFileSync } = require('node:child_process');
 const { randomBytes } = require('node:crypto');
 const { Client } = require('pg');
 const { chromium } = require('playwright');
@@ -16,23 +16,20 @@ async function run() {
   let browser, server, readerServer;
   try {
     await db.query('set search_path to ' + schema);
-    await db.query(readFileSync('../backend/aoestats/db/admin.sql', 'utf8'));
+    dbURL.searchParams.set('options', '-c search_path=' + schema);
+    execFileSync('uv', ['run', '--locked', 'alembic', 'upgrade', 'head'], {
+      cwd: '../backend',
+      env: { ...process.env, DATABASE_URL: dbURL.toString() },
+    });
     await db.query(`
-      create table patch(number integer, started_at timestamptz,released date,published boolean,
-                         gamemod_id integer,url text,description text,app_binary_checksum bigint,data_checksum bigint);
-      create table stats_state(version text,game_count integer,updated_at timestamptz);
-      insert into stats_state values('test',0);
-      create table elo_stats(kind text,name text);
-      create table catalog(id text,slug text);
-      create table event(id text,name text,starts date,location text,prize int,main boolean,published boolean);
-      create table news(id bigserial primary key,released date,changes jsonb);
-      insert into patch values(188329,now()-interval '3 days',current_date-3,true,1824,
+      insert into stats_state(game_count) values(0);
+      insert into patch(number,started_at,released,published,gamemod_id,url,description)
+      values(188329,now()-interval '3 days',current_date-3,true,1824,
         'https://www.ageofempires.com/news/update-188329/','Age of Empires II – Update 188329');
       insert into patch_review(gamemod_id,match_id,first_seen) values (1825,12345,now()-interval '1 hour');
       insert into patch_suggestion(number,started_at,url,description) values
         (188330,now()-interval '90 minutes','https://www.ageofempires.com/news/update-188330/','Update 188330');
     `);
-    dbURL.searchParams.set('options', '-c search_path=' + schema);
     const owner = '76561198000000001';
     server = createServer();
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));

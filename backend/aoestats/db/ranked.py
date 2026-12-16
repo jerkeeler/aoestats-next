@@ -3,6 +3,7 @@
 from itertools import groupby
 from struct import Struct
 
+# Alembic 0002 needs this writer. Preserve it when introducing a new format.
 # Network order. Keep in sync with frontend/src/lib/server/aggregate.ts.
 # Elo ceiling, duration, map index, mirror, seat count, followed by seats.
 GAME = Struct(">idHBB")
@@ -94,33 +95,3 @@ def write_blocks(c, condition="true", params=(), *, append=False):
                     block = Block()
                 block.add(*game[3:])
             block.save(c, *key)
-
-
-def install(c):
-    """Backfill exactly once. Exclude not-yet-published pending games."""
-    c.exec_driver_sql("select pg_advisory_xact_lock(491721)")
-    if c.exec_driver_sql(
-        """select exists(select from pg_attribute where attrelid='stats_state'::regclass
-            and attname='ranked_days' and not attisdropped)"""
-    ).scalar():
-        return
-    if c.exec_driver_sql("select to_regclass('ranked_block')").scalar():
-        # Older blocks mix days. Keep the table and existing view dependencies.
-        c.exec_driver_sql("delete from ranked_block")
-    else:
-        c.exec_driver_sql("""create table ranked_block(
-            id uuid primary key default gen_random_uuid(),
-            mode text not null, patch integer, maps text[] not null,
-            civs text[] not null, data bytea not null)""")
-        c.exec_driver_sql(
-            "create index ranked_block_filter on ranked_block(mode,patch)"
-        )
-        c.exec_driver_sql("alter table stats_state add column ranked_modes text[]")
-    c.exec_driver_sql("alter table ranked_block add column day integer")
-    c.exec_driver_sql("create index ranked_block_day on ranked_block(mode,day)")
-    c.exec_driver_sql(
-        "alter table stats_state add column ranked_days boolean not null default true"
-    )
-    if c.exec_driver_sql("select game_count from stats_state").scalar():
-        write_blocks(c, "not exists(select from pending_game p where p.id=g.id)")
-    refresh_modes(c)

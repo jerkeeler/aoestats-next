@@ -172,9 +172,6 @@ def load_pair(c, folder):
     require_recovery_target(c)
     manifest = inspect_pair(folder)
     run = c.exec_driver_sql
-    run(
-        """create table if not exists imported_pair(fingerprint text primary key,manifest jsonb,imported timestamptz default now())"""
-    )
     fingerprint = manifest[MATCH]["sha256"] + manifest[PLAYER]["sha256"]
     if not run(
         "insert into imported_pair(fingerprint,manifest) values(%s,%s) on conflict do nothing returning fingerprint",

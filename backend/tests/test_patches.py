@@ -338,6 +338,7 @@ def test_existing_redux_upgrade(conn):
     run(
         "create table legacy.web_patch as select 100 number,'https://www.ageofempires.com/news/100/'::text as url,'Original'::text as description"
     )
+    run("drop table alembic_version")  # Simulate an unversioned installation.
     run("alter table game drop column patch_locked")
     run("alter table patch drop column url,drop column description")
     run("insert into patch(number,released,published) values(100,current_date,true)")

@@ -8,40 +8,10 @@ from aoestats.db.connection import engine
 aggregate = (Path(__file__).with_name("aggregate.sql")).read_text()
 
 
-def setup(c):
-    c.exec_driver_sql("""create table if not exists elo_stats(
-    mode text, patch int, mirror boolean, elo int, kind text, name text,
-    games bigint, picks bigint, wins bigint,
-    unique nulls not distinct(mode,patch,kind,mirror,elo,name))""")
-    c.exec_driver_sql(
-        "create table if not exists stats_state(singleton boolean primary key default true check(singleton),version uuid default gen_random_uuid())"
-    )
-    # A NULL count marks an old installation awaiting the first full rollup.
-    c.exec_driver_sql(
-        "alter table elo_stats add column if not exists duration_sum float8"
-    )
-    c.exec_driver_sql("""alter table stats_state
-        add column if not exists game_count bigint,
-        add column if not exists updated_at timestamptz""")
-    c.exec_driver_sql("create table if not exists pending_game(id text primary key)")
-
-
 def refresh(c, full=False, *, affected=None):
     """Return whether this transaction updated the rollup."""
     c.exec_driver_sql("select pg_advisory_xact_lock(491721)")
-    # A standalone pre-upgrade collector can enter refresh without calling init.
-    if not c.exec_driver_sql(
-        "select exists(select from pg_attribute where attrelid='stats_state'::regclass and attname='game_count' and not attisdropped)"
-    ).scalar():
-        setup(c)
     if c.exec_driver_sql("select game_count from stats_state").scalar() is None:
-        full = True
-    if not c.exec_driver_sql("select to_regclass('matchup_stats')").scalar():
-        # Publish the table and its historical backfill atomically.
-        c.exec_driver_sql("""create table if not exists matchup_stats(
-    mode text, patch int, mirror boolean, elo int, civ text, opponent text,
-    pairs bigint, wins bigint,
-    unique nulls not distinct(mode,patch,mirror,elo,civ,opponent))""")
         full = True
     # A patch rollover changes only the previous and new release in the
     # usual case. Rebuild those groups, retaining all unrelated history.
@@ -54,7 +24,6 @@ def refresh(c, full=False, *, affected=None):
         scope = " where (patch=any(%s::int[]) or (patch is null and %s))"
         params = ([p for p in affected if p is not None], None in affected)
         full = True
-    blocks = c.exec_driver_sql("select to_regclass('ranked_block')").scalar()
     if full:
         c.exec_driver_sql("lock table game in share mode")
         c.exec_driver_sql("delete from matchup_stats" + scope, params)
@@ -74,7 +43,6 @@ def refresh(c, full=False, *, affected=None):
     )
     # Return the exact IDs consumed by the rollup. A concurrent insert into
     # pending_game must only appear in the next revision.
-    incremental = blocks and not full
     result = c.exec_driver_sql(
         f"""with {pending} eligible as not materialized (
        select id,mode,patch,mirror,elo,map,size,seconds from {source}
@@ -97,13 +65,13 @@ def refresh(c, full=False, *, affected=None):
        select count(*),clock_timestamp() from {count_source}
        on conflict(singleton) do update set version=excluded.version,
        updated_at=excluded.updated_at, game_count={count_update})
-       {"select id from batch" if incremental else "select 1"}""",
+       {"select id from batch" if not full else "select 1"}""",
         params,
     )
-    if incremental:
+    if not full:
         while rows := result.fetchmany(8192):
             ranked.write_blocks(c, "g.id=any(%s)", ([r.id for r in rows],), append=True)
-    elif blocks:
+    else:
         c.exec_driver_sql("delete from ranked_block" + scope, params)
         ranked.write_blocks(c, scope.removeprefix(" where ") or "true", params)
         if not scope:
@@ -116,5 +84,4 @@ def refresh(c, full=False, *, affected=None):
 
 if __name__ == "__main__":
     with engine().begin() as c:
-        setup(c)
         refresh(c, True)

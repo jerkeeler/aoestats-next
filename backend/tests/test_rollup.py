@@ -1,3 +1,4 @@
+from aoestats.db.schema import init
 from aoestats.db.summary import refresh
 from aoestats.matches.ingest import ingest
 
@@ -23,8 +24,10 @@ def test_incremental_duration_and_state(conn):
             run("select sum(duration_sum) from elo_stats where kind='civs'").scalar()
             == 2 * run("select sum(seconds) from game").scalar()
         )
+    run("drop table alembic_version")
     run("alter table elo_stats drop column duration_sum")
     run("alter table stats_state drop column game_count,drop column updated_at")
+    init(conn)
     refresh(conn)
     assert run(state).one().game_count == 2
     assert (
@@ -117,8 +120,6 @@ def test_ranked_blocks_follow_rollup_and_patch_replacement(conn):
 
 
 def test_daily_block_upgrade_and_late_arrivals(conn):
-    from aoestats.db.ranked import install
-
     run = conn.exec_driver_sql
     run("set local timezone='America/New_York'")
     run("""insert into game(id,mode,patch,map,seconds,size,started) values
@@ -129,13 +130,14 @@ def test_daily_block_upgrade_and_late_arrivals(conn):
         from game cross join generate_series(1,2) team""")
     refresh(conn, full=True)
     # Simulate an existing installation with undated blocks and a pending game.
+    run("drop table alembic_version")
     run("alter table ranked_block drop column day")
     run("alter table stats_state drop column ranked_days")
     run("""insert into game(id,mode,patch,map,seconds,size,started)
         values ('late','random_map',1,'hideout',400,2,'2024-12-31 19:01:00-05')""")
     run("insert into seat(game,civ,team) values ('late','A',1),('late','B',2)")
     run("insert into pending_game values ('late')")
-    install(conn)
+    init(conn)
     blocks = "select day,maps from ranked_block order by day"
     assert run(blocks).all() == [
         (20088, ["arena"]),
@@ -144,7 +146,7 @@ def test_daily_block_upgrade_and_late_arrivals(conn):
     ]
     ids = "select id from ranked_block order by day"
     before = run(ids).all()
-    install(conn)
+    init(conn)
     assert run(ids).all() == before
     refresh(conn)
     assert run(blocks).all() == [

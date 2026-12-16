@@ -3,21 +3,21 @@
 import logging
 import secrets
 import traceback
-from pathlib import Path
 
 import httpx
 import pytest
+from alembic import command
 from sqlalchemy.exc import ProgrammingError
 
 from aoestats.db.connection import engine
-from aoestats.db.ranked import install
+from aoestats.db.schema import migration_config
 from aoestats.db.summary import refresh
 from aoestats.integrations import discord
 from aoestats.integrations.relic.client import request
 from aoestats.integrations.relic.lobbies import snapshot
 from aoestats.integrations.relic.provider import match_settings, require_provider
 from aoestats.patch_review import detect, publish
-from aoestats.workers import collector, jobs, lobbies
+from aoestats.workers import jobs, lobbies
 from scripts.setup.bootstrap import provision
 
 from .samples import match
@@ -78,6 +78,8 @@ def test_web_views_only(provisioned):
     assert "profile_id" not in seat_columns
     assert "app_binary_checksum" not in patch_columns
     for table in (
+        "alembic_version",
+        "imported_pair",
         "users",
         "admin_session",
         "patch_review",
@@ -109,13 +111,15 @@ def test_worker_and_owner_permissions(provisioned):
     )
     denied(c, "delete from patch")
     denied(c, "select * from inbox")
+    denied(c, "select * from alembic_version")
     denied(c, "select * from seat")
     run("reset role")
     run("set local role aoestats_worker")
     denied(c, "select * from users")
     denied(c, "select * from admin_session")
+    denied(c, "select * from alembic_version")
     denied(c, "create table public.unauthorized(id int)")
-    collector.setup(c)
+    refresh(c)
     lobbies.persist(c, {10: (6, [1, 2])})
     lobbies.persist(c, {})
     lease, ids = jobs.claim(c)
@@ -135,14 +139,14 @@ def test_daily_block_rollback_and_reupgrade(provisioned):
     refresh(provisioned, full=True)
     legacy = "select id,mode,patch,maps,civs,data from public.ranked_block"
     before = run(legacy).one()
-    script = Path(__file__).parents[1] / "scripts/setup/rollback_ranked_days.sql"
-    run(script.read_text())
+    config = migration_config(provisioned)
+    command.downgrade(config, "0001")
     run("create view published.ranked_block with (security_barrier=true) as " + legacy)
     run("""create view published.stats_state as
         select version,game_count,updated_at,ranked_modes from public.stats_state""")
     assert run("select * from published.ranked_block").one() == before
     assert run("select game_count from published.stats_state").scalar() == 1
-    install(provisioned)
+    command.upgrade(config, "head")
     provision(provisioned)
     run("set local role aoestats_web")
     assert run("select day from published.ranked_block").scalar_one() == 20089

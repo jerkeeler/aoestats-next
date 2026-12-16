@@ -1,6 +1,9 @@
 **
 !pyproject.toml
 !uv.lock
+!alembic.ini
+!migrations/**/*.py
+!migrations/script.py.mako
 !aoestats/**/*.py
 !aoestats/db/*.sql
 !aoestats/matches/data/aliases.json
