@@ -1,6 +1,6 @@
 import type { Row } from './server/stats';
 
-export type Release = { number: string; released: string | null; label?: string };
+export type Release = { number: string; released: string | null; label?: string; tick?: string };
 
 export function patchHistory(
   calendar: Release[],

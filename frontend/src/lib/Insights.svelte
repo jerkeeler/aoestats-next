@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { intervals, periodLabel, type DateRange } from './time';
   import Crest from './Crest.svelte';
   import { band, displayName } from './filters';
   import {
@@ -15,6 +16,8 @@
   let {
     rows,
     totals,
+    periods,
+    range,
     patches,
     patch,
     patchLabel,
@@ -23,6 +26,8 @@
   }: {
     rows: InsightRow[];
     totals: Sample[];
+    periods: string[];
+    range: DateRange | null;
     patches: string[];
     patch: string;
     patchLabel: (number: string) => string;
@@ -40,20 +45,23 @@
   let playing = $state(false);
   let index = $state<number | null>(null);
   let withTrails = $state(true);
-  let releases = $derived(comparisonWindow(patches, patch).reverse());
-  let frames = $derived(
-    releases.map((id) =>
-      frame(
-        id,
-        rows.filter((r) => r.patch === id),
-        bucket,
-        minGames,
-      ),
-    ),
+  let releases = $derived(range ? periods : comparisonWindow(patches, patch).reverse());
+  let byFrame = $derived.by(() => {
+    const groups = new Map<string, InsightRow[]>();
+    for (const row of rows) {
+      if (!groups.has(row.patch)) groups.set(row.patch, []);
+      groups.get(row.patch)!.push(row);
+    }
+    return groups;
+  });
+  let labels = $derived(
+    releases.map((id, i) => (range ? periodLabel(periods, i, range.to) : patchLabel(id))),
   );
+  let combined = $derived(!!range || patch === 'all');
+  let frames = $derived(releases.map((id) => frame(id, byFrame.get(id) ?? [], bucket, minGames)));
   let aggregate = $derived(frame('all', totals, bucket, minGames));
-  let displayed = $derived(patch === 'all' ? [...frames, aggregate] : frames);
-  let step = $derived(index ?? (patch === 'all' ? -1 : frames.length - 1));
+  let displayed = $derived(combined ? [...frames, aggregate] : frames);
+  let step = $derived(index ?? (combined ? -1 : frames.length - 1));
   let current = $derived(step === -1 ? aggregate : frames[step]);
   let scale = $derived(chartScale(displayed));
   let locations = $derived(placeCrests(current, scale, spread ? width : 0, height));
@@ -70,16 +78,20 @@
   );
   let active = $derived(current.points.find((row) => row.name === selected));
   let focused = $derived(!!(hover || choice));
-  let segments = $derived(withTrails && step > 0 ? trails(frames, step) : []);
+  let segments = $derived(
+    withTrails && step > 0 ? trails(frames.slice(Math.max(0, step - 4), step + 1), Math.min(step, 4)) : [],
+  );
   // Avoid obscuring a selected civilization's path with hundreds of other trails.
   let tracks = $derived(focused ? segments.filter((s) => s.from.name === selected) : segments);
   let anchors = $derived(focused ? locations.filter((p) => p.row.name === selected) : locations);
   let trailOpacity = $derived(current.points.length > 30 ? 0.16 : 0.45);
   let hasMotion = $derived(frames.filter((f) => f.points.length).length > 1);
-  let frameLabel = $derived(current.id === 'all' ? 'All patches' : 'Patch ' + patchLabel(current.id));
+  let frameLabel = $derived(
+    step < 0 ? (range ? 'Full date range' : 'All patches') : (range ? '' : 'Patch ') + labels[step],
+  );
   let detailLink = $derived.by(() => {
     const params = new URLSearchParams(query);
-    params.set('patch', current.id);
+    if (!range) params.set('patch', current.id);
     return '/civs/' + encodeURIComponent(selected) + '?' + params;
   });
   function jump(i: number) {
@@ -120,7 +132,7 @@
           bind:value={bucket}
           onchange={() => {
             choice = '';
-            jump(patch === 'all' ? -1 : frames.length - 1);
+            jump(combined ? -1 : frames.length - 1);
           }}
         >
           <option value={-1}>All Elo bands</option>
@@ -215,7 +227,7 @@
           No civilization reached {minGames} games. Try a wider Elo range or more maps.
         </div>
       {:else}
-        <div class="empty">No picks in this patch and Elo band.</div>
+        <div class="empty">No picks in this period and Elo band.</div>
       {/if}
       {#if frames.length}
         <div class="timeline">
@@ -224,24 +236,39 @@
               type="button"
               class="play"
               onclick={play}
-              aria-label={playing ? 'Pause patches' : 'Play patches'}
+              aria-label={(playing ? 'Pause ' : 'Play ') + (range ? 'periods' : 'patches')}
             >
               {#if playing}Ⅱ Pause{:else}▶ Play{/if}
             </button>
           {/if}
-          {#if patch === 'all'}<button type="button" aria-pressed={step === -1} onclick={() => jump(-1)}>
+          {#if combined && !(range && frames.length > 5)}<button
+              type="button"
+              aria-pressed={step === -1}
+              onclick={() => jump(-1)}
+            >
               All
             </button>{/if}
-          {#each frames as release, i}
-            <button
-              type="button"
-              aria-label={'Show patch ' + patchLabel(release.id)}
-              aria-pressed={step === i}
-              onclick={() => jump(i)}
+          {#if range && frames.length > 5}
+            <select
+              aria-label="Show period"
+              value={step}
+              onchange={(e) => jump(Number(e.currentTarget.value))}
             >
-              {patchLabel(release.id)}
-            </button>
-          {/each}
+              <option value={-1}>Full date range</option>
+              {#each labels as label, i}<option value={i}>{label}</option>{/each}
+            </select>
+          {:else}
+            {#each frames as release, i}
+              <button
+                type="button"
+                aria-label={(range ? 'Show ' : 'Show patch ') + labels[i]}
+                aria-pressed={step === i}
+                onclick={() => jump(i)}
+              >
+                {labels[i]}
+              </button>
+            {/each}
+          {/if}
         </div>
       {/if}
     </div>
@@ -278,21 +305,21 @@
         {/if}
         {#if frames.length}
           <div class="history">
-            <h3>Win rate by patch</h3>
+            <h3>Win rate by {range ? intervals[range.interval] : 'patch'}</h3>
             {#each frames as release, i}
               {@const point = release.points.find((p) => p.name === selected)}
               <button
                 type="button"
                 class:now={step === i}
                 onclick={() => jump(i)}
-                aria-label={'Patch ' +
-                  patchLabel(release.id) +
+                aria-label={(range ? '' : 'Patch ') +
+                  labels[i] +
                   ', ' +
                   (point
                     ? point.rate.toFixed(1) + '% win rate, ' + point.picks + ' picks'
                     : 'no qualifying picks')}
               >
-                <span>{patchLabel(release.id)}</span>
+                <span>{labels[i]}</span>
                 <div>
                   {#if point}<i class:loss={point.rate < 50} style:width={point.rate + '%'}></i>{/if}
                 </div>
@@ -304,8 +331,9 @@
       {/if}
       <p>
         Select a crest to inspect a civilization.{' '}{#if hasMotion}
-          Play up to five patches to see it move. Fading trails mark earlier results.{:else}
-          Animation needs two patches with qualifying results.{/if}
+          Play {range ? 'the selected periods' : 'up to five patches'} to see it move. Fading trails mark earlier
+          results.{:else}
+          Animation needs two {range ? 'periods' : 'patches'} with qualifying results.{/if}
       </p>
     </aside>
   </div>
@@ -596,6 +624,13 @@
   h3 {
     margin: 14px 0 8px;
     font-size: 15px;
+  }
+  .history {
+    max-height: 360px;
+    overflow-y: auto;
+  }
+  .timeline select {
+    max-width: 100%;
   }
   .history button {
     display: grid;

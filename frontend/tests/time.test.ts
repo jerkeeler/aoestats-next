@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { filters } from '../src/lib/filters';
 import { rankedQuery, selectionTitle } from '../src/lib/navigation';
-import { epochDay, periodLabel, recentDates, timeFrames, type Interval } from '../src/lib/time';
+import { epochDay, periodTick, periodLabel, recentDates, timeFrames, type Interval } from '../src/lib/time';
 
 const params = 'from=2024-02-29&to=2024-04-02';
 test.each([
@@ -47,4 +47,12 @@ test('calendar boundaries span years and include the last day', () => {
   const range = { from: '2024-12-31', to: '2025-01-01' };
   for (const interval of ['month', 'quarter', 'year'] as const)
     expect(timeFrames({ ...range, interval })).toEqual([range.from, range.to]);
+});
+
+test('distinguishes years and quarters on the timeline', () => {
+  const day = '2025-12-12';
+  expect(periodTick(day, 'year')).toBe('2025');
+  expect(periodTick(day, 'quarter')).toBe('Q4 ’25');
+  expect(periodTick(day, 'month')).toBe('2025-12');
+  expect(periodTick(day, 'week')).toBe('12-12');
 });

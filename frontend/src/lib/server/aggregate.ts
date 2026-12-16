@@ -72,7 +72,7 @@ export function aggregate(blocks: Block[], catalog: Map<string, string>, selecti
   const selectedMap = mapDetail ? detail : f.map;
   const showCivs = !profile && (page !== 'maps' || mapDetail);
   const showMaps = !mapDetail && page !== 'insights';
-  const summaryMaps = showMaps && !detail && !f.map;
+  const summaryMaps = showMaps && !detail && !f.map && !f.range;
   const releases = recent.slice(0, 2);
   const compare = profile || page === 'insights' ? recent : releases;
   const days = f.range ? recent.map(epochDay) : null;
@@ -136,6 +136,14 @@ export function aggregate(blocks: Block[], catalog: Map<string, string>, selecti
       const samples = trends ? (points[profile ? bucket(elo, eloBands) : band] ??= []) : undefined;
       // Comparison patches also include games outside the selected match count.
       if (samples) sampleGame++;
+      if (summaryMaps && current) {
+        // Summary maps store one duration per game and one pick per seat.
+        const counts = ((mapRows[band] ??= [])[map] ??= new Count());
+        counts.games++;
+        counts.picks += size;
+        counts.wins += Math.floor(size / 2);
+        counts.seconds += seconds;
+      }
       let selected = false;
       for (let i = start; i < offset; i += 4) {
         const civ = civIndex[view.getUint16(i)];
@@ -151,18 +159,8 @@ export function aggregate(blocks: Block[], catalog: Map<string, string>, selecti
           secondsSum += seconds;
           selections++;
         }
-        if (showMaps) {
-          const counts = ((mapRows[band] ??= [])[map] ??= new Count());
-          // The summary stores one duration per game. Detail and filtered
-          // queries average over the selected seats.
-          if (!summaryMaps) counts.add(matches, won, seconds);
-          else if (i === start) {
-            counts.games++;
-            counts.picks += size;
-            counts.wins += Math.floor(size / 2);
-            counts.seconds += seconds;
-          }
-        }
+        if (showMaps && !summaryMaps)
+          ((mapRows[band] ??= [])[map] ??= new Count()).add(matches, won, seconds);
         if (matrix || profile) {
           const team = data[i + 2];
           for (let j = start; j < offset; j += 4) {

@@ -3,17 +3,19 @@
   let {
     points,
     metric,
+    interval,
     active,
     focus,
   }: {
     points: ReturnType<typeof patchHistory>['points'];
+    interval: string;
     metric: 'rank' | 'share';
     active: number;
     focus: (i: number) => void;
   } = $props();
   const isRank = $derived(metric === 'rank');
   const tone = $derived(isRank ? 'var(--tier)' : 'var(--win)');
-  const title = $derived(isRank ? 'Rank by patch' : 'Pick rate by patch');
+  const title = $derived((isRank ? 'Rank by ' : 'Pick rate by ') + interval);
   const peak = $derived(Math.max(1, ...points.map((p) => p[metric] ?? 0)));
   // Rank 1 should always be at the top. Compare pick shares against zero.
   const steps = $derived(Math.max(1, Math.ceil((peak - (isRank ? 1 : 0)) / 4)));
@@ -30,7 +32,9 @@
 <section class="panel metric" style:--tone={tone}>
   <div class="bar">
     <h2>{title}</h2>
-    <span>Patch {current.label}</span><strong>{format(current[metric])}</strong>
+    <span>{interval === 'patch' ? 'Patch ' : ''}{current.label}</span><strong>
+      {format(current[metric])}
+    </strong>
   </div>
   <div class="chart" class:single={points.length === 1}>
     <div class="axis">
@@ -63,7 +67,7 @@
             onclick={() => focus(i)}
             onmousemove={() => focus(i)}
             title={point.label}
-            aria-label={'Patch ' +
+            aria-label={(interval === 'patch' ? 'Patch ' : '') +
               point.label +
               ', ' +
               format(value) +
@@ -74,7 +78,7 @@
             {#if value !== null}
               <em style:top={y(value) + '%'} class:thin={point.picks < 20}></em>
             {:else}–{/if}
-            <small>{point.number}</small>
+            <small>{point.tick ?? point.number}</small>
           </button>
         {/each}
       </div>
@@ -184,6 +188,7 @@
     box-shadow: 0 0 0 5px color-mix(in srgb, var(--tone) 20%, transparent);
   }
   small {
+    white-space: nowrap;
     top: calc(100% + 19px);
     font-size: 11px;
   }

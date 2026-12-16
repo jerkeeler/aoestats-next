@@ -9,7 +9,7 @@ const descriptions: Record<string, string> = {
   changelog:
     'Read about new features, data updates and fixes to the Age of Empires II statistics on aoestats.',
   'api-info':
-    'Query ranked Age of Empires II statistics by game mode, patch, map and Elo. See an example request and the fields returned by the API.',
+    'Query ranked Age of Empires II statistics by game mode, patch or date range, map and Elo. See an example request and the fields returned by the API.',
   tournaments:
     'Browse Age of Empires II tournaments by date, location and prize pool. Open an event to see match results and player statistics.',
 };
@@ -41,7 +41,9 @@ export function metadata(result: Awaited<ReturnType<typeof report>>) {
   if (page === 'insights')
     return ranked(
       'Civilization Trends',
-      'Track how civilization win rates and pick rates change across Age of Empires II patches.',
+      f.range
+        ? 'Track how civilization win rates and pick rates change over time.'
+        : 'Track how civilization win rates and pick rates change across Age of Empires II patches.',
     );
   if (page === 'maps') {
     if (!detail)
@@ -63,6 +65,6 @@ export function metadata(result: Awaited<ReturnType<typeof report>>) {
   const summary =
     stats?.kind === 'civs' && stats.picks
       ? `${name} rank #${stats.rank} with a ${((100 * stats.wins) / stats.picks).toFixed(1)}% win rate and a ${stats.share.toFixed(2)}% pick rate across ${sample}.`
-      : `Explore ${name} win rates by opponent, map and Elo in Age of Empires II. Compare pick rates and rankings across patches.`;
+      : `Explore ${name} win rates by opponent, map and Elo in Age of Empires II. Compare pick rates and rankings over time.`;
   return ranked(`${name} Win Rates and Matchups`, summary);
 }

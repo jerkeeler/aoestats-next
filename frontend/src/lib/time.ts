@@ -66,3 +66,12 @@ export function periodLabel(starts: string[], index: number, to: string) {
 export function recentDates(days: number, now = new Date()) {
   return { from: iso(new Date(now.getTime() - (days - 1) * dayMs)), to: iso(now) };
 }
+
+export function periodTick(start: string, interval: Interval) {
+  const year = start.slice(0, 4);
+  const month = Number(start.slice(5, 7));
+  if (interval === 'year') return year;
+  if (interval === 'quarter') return 'Q' + Math.ceil(month / 3) + ' ’' + year.slice(2);
+  if (interval === 'month') return start.slice(0, 7);
+  return start.slice(5);
+}

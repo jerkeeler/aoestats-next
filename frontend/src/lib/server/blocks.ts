@@ -41,7 +41,7 @@ async function readBlocks(mode: string, patches: string[] | null, range: DateRan
   // Bound temporary base64 strings and avoid retaining them after decoding.
   for (const ids of batches) {
     const result = await db.query<Omit<Block, 'data'> & { id: string; payload: string }>(
-      `select id,coalesce(patch::text,'Unassigned') as patch,maps,civs,encode(data,'base64') as payload
+      `select id,coalesce(patch::text,'Unassigned') as patch,array_to_json(maps) maps,array_to_json(civs) civs,encode(data,'base64') as payload
        from ranked_block where id=any($1::uuid[])`,
       [ids],
     );
