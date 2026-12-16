@@ -3,6 +3,7 @@ import { report } from '../../lib/server/stats';
 import { metadata } from '../../lib/server/metadata';
 import { siteData } from '../../lib/server/site';
 import { db } from '../../lib/server/db';
+import { gameActivity } from '../../lib/server/activity';
 export async function load({ params, url }) {
   if (['overview', 'civs'].includes(params.path)) redirect(307, '/' + url.search);
   const site = await siteData();
@@ -20,6 +21,9 @@ export async function load({ params, url }) {
     !(await db.query('select 1 from catalog where slug=$1 limit 1', [slug])).rowCount
   )
     error(404, 'Civilization not found');
-  const result = await report(params.path || 'civs', url.searchParams);
-  return { ...result, site, meta: metadata(result) };
+  const [result, activity] = await Promise.all([
+    report(params.path || 'civs', url.searchParams),
+    kind === 'insights' ? gameActivity(db) : null,
+  ]);
+  return { ...result, activity, site, meta: metadata(result) };
 }

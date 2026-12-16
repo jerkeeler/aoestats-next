@@ -64,6 +64,7 @@ def test_web_views_only(provisioned):
     assert run("select number from patch").scalars().all() == [1234]
     assert run("select distinct patch from elo_stats").scalars().all() == [1234]
     assert run("select patch,day from ranked_block").all() == [(1234, 20089)]
+    assert run("select patch,games,ranked from game_hour").all() == [(1234, 1, 1)]
     assert run("select ranked_days from stats_state").scalar() is True
     assert run("select ranked_modes from stats_state").scalar() == ["random_map"]
     assert run("select distinct patch from matchup_stats").scalars().all() == [1234]
@@ -88,6 +89,7 @@ def test_web_views_only(provisioned):
         "inbox",
         "live_match",
         "ranked_block",
+        "game_hour",
         "poll_cursor",
         "seat",
         "game",
@@ -129,6 +131,7 @@ def test_worker_and_owner_permissions(provisioned):
     assert run("select patch from game").scalar_one() == 3456
     assert run("select count(*) from seat").scalar() == 2
     assert run("select sum(games) from elo_stats where kind='maps'").scalar() == 1
+    assert run("select games,ranked from game_hour").one() == (1, 1)
 
 
 def test_daily_block_rollback_and_reupgrade(provisioned):

@@ -3,6 +3,50 @@ const { chromium } = require('playwright');
 const { Client } = require('pg');
 const assert = require('node:assert/strict');
 
+async function checkActivity(page, db, touch) {
+  const activity = page.locator('.activity');
+  const {
+    rows: [expected],
+  } = await db.query(`
+    with matches as (
+      select (started at time zone 'UTC')::date as day, size, seconds, mode
+      from game where started is not null
+    ), bounds as (select (now() at time zone 'UTC')::date as today)
+    select count(*) filter (where day between today-89 and today)::int as hours,
+           count(*) filter (where mode <> 'tournament' and size>1 and seconds between 300 and 10800
+             and day between greatest('2026-11-01', (today-interval '2 years')::date+1) and today)::int as days
+    from matches,bounds`);
+  const charts = activity.locator('.panel');
+  assert.deepEqual(
+    await charts.locator('.total strong').allTextContents(),
+    [expected.hours, expected.days].map((n) => n.toLocaleString('en-US')),
+  );
+  for (const [i, count] of [expected.hours, expected.days].entries()) {
+    const chart = charts.nth(i);
+    if (!count) {
+      await chart.getByText('No games recorded in this period.').waitFor();
+      continue;
+    }
+    const slider = chart.getByRole('slider');
+    const last = await slider.getAttribute('max');
+    if (i === 0) assert.equal(await chart.locator('.column').count(), 24);
+    else
+      assert.equal(
+        (await chart.locator('polyline').getAttribute('points')).split(' ').length,
+        Number(last) + 1,
+      );
+    const position = { x: 1, y: 20 };
+    if (touch) await slider.tap({ position });
+    else await slider.hover({ position });
+    assert.equal(await slider.inputValue(), '0');
+    await slider.press('End');
+    assert.equal(await slider.inputValue(), last);
+    assert(
+      (await chart.locator('.readout').innerText()).includes(await slider.getAttribute('aria-valuetext')),
+    );
+  }
+}
+
 (async () => {
   const base = process.env.DEMO_URL || 'http://127.0.0.1:5374';
   const db = new Client({ connectionString: process.env.DATABASE_URL });
@@ -49,6 +93,7 @@ const assert = require('node:assert/strict');
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       };
       await page.goto(base + '/insights?patch=all', { waitUntil: 'networkidle' });
+      await checkActivity(page, db, width === 390);
       const first = panel.locator('.crest').first();
       await first.scrollIntoViewIfNeeded();
       await page.waitForTimeout(800);
@@ -95,6 +140,7 @@ const assert = require('node:assert/strict');
         { waitUntil: 'networkidle' },
       );
       await verify(900, 1700, null);
+      await checkActivity(page, db, width === 390);
       assert.equal(await panel.getByLabel('Min games per civ').count(), 0);
       await panel.getByText(/at least 50 games/).waitFor();
       await panel.getByLabel('Insights Elo').selectOption('0');
