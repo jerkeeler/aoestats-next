@@ -114,3 +114,44 @@ def test_ranked_blocks_follow_rollup_and_patch_replacement(conn):
         (1, ["map0"]),
         (2, ["map1"]),
     ]
+
+
+def test_daily_block_upgrade_and_late_arrivals(conn):
+    from aoestats.db.ranked import install
+
+    run = conn.exec_driver_sql
+    run("set local timezone='America/New_York'")
+    run("""insert into game(id,mode,patch,map,seconds,size,started) values
+        ('a','random_map',1,'arena',400,2,'2024-12-31 23:59:59.999+00'),
+        ('b','random_map',1,'arabia',400,2,'2025-01-01 00:00:00+00'),
+        ('c','random_map',1,'nomad',400,2,null)""")
+    run("""insert into seat(game,civ,team) select id,'A',team
+        from game cross join generate_series(1,2) team""")
+    refresh(conn, full=True)
+    # Simulate an existing installation with undated blocks and a pending game.
+    run("alter table ranked_block drop column day")
+    run("alter table stats_state drop column ranked_days")
+    run("""insert into game(id,mode,patch,map,seconds,size,started)
+        values ('late','random_map',1,'hideout',400,2,'2024-12-31 19:01:00-05')""")
+    run("insert into seat(game,civ,team) values ('late','A',1),('late','B',2)")
+    run("insert into pending_game values ('late')")
+    install(conn)
+    blocks = "select day,maps from ranked_block order by day"
+    assert run(blocks).all() == [
+        (20088, ["arena"]),
+        (20089, ["arabia"]),
+        (None, ["nomad"]),
+    ]
+    ids = "select id from ranked_block order by day"
+    before = run(ids).all()
+    install(conn)
+    assert run(ids).all() == before
+    refresh(conn)
+    assert run(blocks).all() == [
+        (20088, ["arena"]),
+        (20089, ["arabia", "hideout"]),
+        (None, ["nomad"]),
+    ]
+    after = run(ids).all()
+    assert after[1] != before[1] and after[::2] == before[::2]
+    assert run("select game_count from stats_state").scalar() == 4

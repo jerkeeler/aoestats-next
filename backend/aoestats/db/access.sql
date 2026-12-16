@@ -18,7 +18,7 @@ grant usage on schema published to aoestats_web;
 create or replace view published.catalog as
     select id,slug from public.catalog;
 create or replace view published.stats_state as
-    select version,game_count,updated_at,ranked_modes from public.stats_state;
+    select version,game_count,updated_at,ranked_modes,ranked_days from public.stats_state;
 create or replace view published.news with (security_barrier=true) as
     select id,released,jsonb_strip_nulls(jsonb_build_object(
         'markdown',changes->'markdown','changes',changes->'changes')) as changes
@@ -49,7 +49,7 @@ create or replace view published.matchup_stats with (security_barrier=true) as
     select mode,patch,mirror,elo,civ,opponent,pairs,wins from public.matchup_stats
     where patch is null or patch in (select number from published.patch);
 create or replace view published.ranked_block with (security_barrier=true) as
-    select id,mode,patch,maps,civs,data from public.ranked_block
+    select id,mode,patch,maps,civs,data,day from public.ranked_block
     where patch is null or patch in (select number from published.patch);
 grant select on published.ranked_block, published.catalog, published.stats_state, published.news,
     published.patch, published.event, published.draft, published.game,

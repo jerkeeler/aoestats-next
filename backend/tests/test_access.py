@@ -55,12 +55,14 @@ def test_web_views_only(provisioned):
         ('e','tournament',null,'hidden','qualifiers',2,null,null)""")
     run("""insert into seat(game,civ,team) select id,'aoe',team
         from game cross join generate_series(1,2) team""")
+    run("update game set started='2025-01-01 00:00:00+00' where mode='random_map'")
     refresh(c, full=True)
     run("set local role aoestats_web")
     run("set local search_path=published")
     assert run("select number from patch").scalars().all() == [1234]
     assert run("select distinct patch from elo_stats").scalars().all() == [1234]
-    assert run("select patch from ranked_block").scalars().all() == [1234]
+    assert run("select patch,day from ranked_block").all() == [(1234, 20089)]
+    assert run("select ranked_days from stats_state").scalar() is True
     assert run("select ranked_modes from stats_state").scalar() == ["random_map"]
     assert run("select distinct patch from matchup_stats").scalars().all() == [1234]
     assert run("select id from game order by id").scalars().all() == ["a", "c"]

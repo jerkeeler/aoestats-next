@@ -1,6 +1,6 @@
 """Deterministic local examples only."""
 
-from datetime import date
+from datetime import UTC, date, datetime
 from random import Random
 
 from aoestats.db.connection import engine
@@ -83,15 +83,22 @@ with db.begin() as c:
                 "id": "demo" + str(i),
                 "mode": mode,
                 "patch": 100001 + i % months,
+                "started": (
+                    None
+                    if t
+                    else datetime(
+                        2025, 1 + i % months, 1 + i // months % 28, tzinfo=UTC
+                    )
+                ),
                 "seconds": rng.randrange(400, 4800),
                 "map": m,
                 "elo": None if t else rng.randint(550, 2300),
                 "mirror": mirror,
                 "size": n,
                 "event": "cup" if t else None,
-                "stage": ("group" if i < ranked_games + 11 else "knockout")
-                if t
-                else None,
+                "stage": (
+                    ("group" if i < ranked_games + 11 else "knockout") if t else None
+                ),
                 "series": ("Round " + str((i - ranked_games) // 4 + 1)) if t else None,
             }
         )
@@ -103,9 +110,9 @@ with db.begin() as c:
                     "civ": "redux:" + str(v),
                     "team": j % 2,
                     "won": j % 2 == winner,
-                    "participant": ["Robin", "Alex" if i % 3 else "Kai"][j]
-                    if t
-                    else None,
+                    "participant": (
+                        ["Robin", "Alex" if i % 3 else "Kai"][j] if t else None
+                    ),
                 }
             )
     c.execute(game.insert(), games)

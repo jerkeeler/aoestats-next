@@ -1,5 +1,6 @@
-"""Immutable blocks of ranked games, grouped by publication boundary."""
+"""Immutable blocks of ranked games, grouped by mode, patch and UTC day."""
 
+from itertools import groupby
 from struct import Struct
 
 # Network order. Keep in sync with frontend/src/lib/server/aggregate.ts.
@@ -45,23 +46,24 @@ class Block:
             side = sides.setdefault(team, len(sides) + 1) if team is not None else 0
             self.data += SEAT.pack(code, side, bool(won))
 
-    def save(self, c, mode, patch):
+    def save(self, c, mode, patch, day):
         c.exec_driver_sql(
-            """insert into ranked_block(mode,patch,maps,civs,data)
-               values(%s,%s,%s,%s,%s)""",
-            (mode, patch, list(self.maps), list(self.civs), bytes(self.data)),
+            """insert into ranked_block(mode,patch,day,maps,civs,data)
+               values(%s,%s,%s,%s,%s,%s)""",
+            (mode, patch, day, list(self.maps), list(self.civs), bytes(self.data)),
         )
 
 
-def tail_block(c, mode, patch):
+def tail_block(c, mode, patch, day):
     # Lobby jobs add a handful of games at a time. Coalesce small writes
     # under the rollup lock, replacing the UUID so readers reload only this tail.
     block = Block()
     row = c.exec_driver_sql(
         """delete from ranked_block where id=(
            select id from ranked_block where mode=%s and patch is not distinct from %s
+           and (day=%s or (day is null and %s::int is null))
            and octet_length(data)<32768 limit 1) returning maps,civs,data""",
-        (mode, patch),
+        (mode, patch, day, day),
     ).first()
     if row:
         block.maps = {name: i for i, name in enumerate(row.maps)}
@@ -72,41 +74,53 @@ def tail_block(c, mode, patch):
 
 def write_blocks(c, condition="true", params=(), *, append=False):
     """Keep civilization IDs so catalog edits do not require a rebuild."""
-    # Bounded server cursor even for historical backfills. Arrays from the
-    # same group use the same seat order. No identities enter the blocks.
-    sql = f"""select g.mode,g.patch,ceil(g.elo)::int,g.seconds,g.map,g.mirror,
+    # Let PostgreSQL sort (and spill if necessary) so a historical backfill
+    # only needs one open block in Python, even with thousands of days.
+    sql = f"""select g.mode,g.patch,(g.started at time zone 'UTC')::date - date '1970-01-01',
+        ceil(g.elo)::int,g.seconds,g.map,g.mirror,
         array_agg(s.civ),array_agg(s.team),array_agg(s.won)
         from game g join seat s on s.game=g.id
         where g.mode not in ('custom','unclassified','tournament')
           and g.event is null and g.size>1 and g.seconds between 300 and 10800
           and {condition}
-        group by g.id"""
-    blocks = {}
+        group by g.id order by 1,2,3"""
     with c.connection.driver_connection.cursor(name="ranked_games", binary=True) as cur:
         cur.execute(sql, params)
-        for mode, patch, *game in cur:
-            key = mode, patch
-            if key not in blocks:
-                blocks[key] = tail_block(c, *key) if append else Block()
-            block = blocks[key]
-            block.add(*game)
-            if len(block.data) >= 512 * 1024:
-                blocks.pop(key).save(c, *key)
-    for key, block in blocks.items():
-        block.save(c, *key)
+        for key, games in groupby(cur, key=lambda row: row[:3]):
+            block = tail_block(c, *key) if append else Block()
+            for game in games:
+                if len(block.data) >= 512 * 1024:
+                    block.save(c, *key)
+                    block = Block()
+                block.add(*game[3:])
+            block.save(c, *key)
 
 
 def install(c):
     """Backfill exactly once. Exclude not-yet-published pending games."""
     c.exec_driver_sql("select pg_advisory_xact_lock(491721)")
-    if c.exec_driver_sql("select to_regclass('ranked_block')").scalar():
+    if c.exec_driver_sql(
+        """select exists(select from pg_attribute where attrelid='stats_state'::regclass
+            and attname='ranked_days' and not attisdropped)"""
+    ).scalar():
         return
-    c.exec_driver_sql("""create table ranked_block(
-        id uuid primary key default gen_random_uuid(),
-        mode text not null, patch integer, maps text[] not null,
-        civs text[] not null, data bytea not null)""")
-    c.exec_driver_sql("create index ranked_block_filter on ranked_block(mode,patch)")
+    if c.exec_driver_sql("select to_regclass('ranked_block')").scalar():
+        # Older blocks mix days. Keep the table and existing view dependencies.
+        c.exec_driver_sql("delete from ranked_block")
+    else:
+        c.exec_driver_sql("""create table ranked_block(
+            id uuid primary key default gen_random_uuid(),
+            mode text not null, patch integer, maps text[] not null,
+            civs text[] not null, data bytea not null)""")
+        c.exec_driver_sql(
+            "create index ranked_block_filter on ranked_block(mode,patch)"
+        )
+        c.exec_driver_sql("alter table stats_state add column ranked_modes text[]")
+    c.exec_driver_sql("alter table ranked_block add column day integer")
+    c.exec_driver_sql("create index ranked_block_day on ranked_block(mode,day)")
+    c.exec_driver_sql(
+        "alter table stats_state add column ranked_days boolean not null default true"
+    )
     if c.exec_driver_sql("select game_count from stats_state").scalar():
         write_blocks(c, "not exists(select from pending_game p where p.id=g.id)")
-    c.exec_driver_sql("alter table stats_state add column ranked_modes text[]")
     refresh_modes(c)
