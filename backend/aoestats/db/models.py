@@ -179,6 +179,16 @@ stats_state = Table(
     CheckConstraint("singleton", name="stats_state_singleton_check"),
 )
 pending_game = Table("pending_game", meta, key())
+game_hour = Table(
+    "game_hour",
+    meta,
+    C("day", Date, nullable=False),
+    C("hour", Integer, nullable=False),
+    C("patch", Integer),
+    C("games", BigInteger, nullable=False),
+    C("ranked", BigInteger, nullable=False),
+    sa.UniqueConstraint("day", "hour", "patch", postgresql_nulls_not_distinct=True),
+)
 ranked_block = Table(
     "ranked_block",
     meta,

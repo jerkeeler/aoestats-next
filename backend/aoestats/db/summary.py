@@ -28,6 +28,7 @@ def refresh(c, full=False, *, affected=None):
         c.exec_driver_sql("lock table game in share mode")
         c.exec_driver_sql("delete from matchup_stats" + scope, params)
         c.exec_driver_sql("delete from elo_stats" + scope, params)
+        c.exec_driver_sql("delete from game_hour" + scope, params)
         c.exec_driver_sql("delete from pending_game")
     elif not c.exec_driver_sql("select exists(select from pending_game)").scalar():
         return False
@@ -44,9 +45,18 @@ def refresh(c, full=False, *, affected=None):
     # Return the exact IDs consumed by the rollup. A concurrent insert into
     # pending_game must only appear in the next revision.
     result = c.exec_driver_sql(
-        f"""with {pending} eligible as not materialized (
-       select id,mode,patch,mirror,elo,map,size,seconds from {source}
-       where mode not in ('tournament','unclassified','custom') and size>1 and seconds between 300 and 10800)
+        f"""with {pending} matches as not materialized (
+       select id,mode,patch,mirror,elo,map,size,seconds,started,event from {source}
+       where mode not in ('tournament','unclassified','custom'))
+       , hours as (
+         insert into game_hour(day,hour,patch,games,ranked)
+         select (started at time zone 'UTC')::date,extract(hour from started at time zone 'UTC'),
+                patch,count(*),count(*) filter(where size>1 and seconds between 300 and 10800)
+         from matches where started is not null and event is null group by 1,2,3
+         on conflict(day,hour,patch) do update set games=game_hour.games+excluded.games,
+            ranked=game_hour.ranked+excluded.ranked
+       ), eligible as not materialized (
+       select * from matches where size>1 and seconds between 300 and 10800)
        , pairs as (
          insert into matchup_stats
          select g.mode,g.patch,g.mirror,(ceil(g.elo/100.0)*100)::int,s.civ,o.civ,

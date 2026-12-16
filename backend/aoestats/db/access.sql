@@ -48,10 +48,13 @@ create or replace view published.elo_stats with (security_barrier=true) as
 create or replace view published.matchup_stats with (security_barrier=true) as
     select mode,patch,mirror,elo,civ,opponent,pairs,wins from public.matchup_stats
     where patch is null or patch in (select number from published.patch);
+create or replace view published.game_hour with (security_barrier=true) as
+    select day,hour,patch,games,ranked from public.game_hour
+    where patch is null or patch in (select number from published.patch);
 create or replace view published.ranked_block with (security_barrier=true) as
     select id,mode,patch,maps,civs,data,day from public.ranked_block
     where patch is null or patch in (select number from published.patch);
-grant select on published.ranked_block, published.catalog, published.stats_state, published.news,
+grant select on published.game_hour, published.ranked_block, published.catalog, published.stats_state, published.news,
     published.patch, published.event, published.draft, published.game,
     published.seat, published.elo_stats, published.matchup_stats to aoestats_web;
 
@@ -78,5 +81,5 @@ grant usage on sequence seat_id_seq to aoestats_worker;
 grant select, insert, update on game, inbox, live_scan, poll_cursor, poll_page,
     patch, patch_suggestion, patch_review, stats_state to aoestats_worker;
 grant select, update(conflict), delete on patch_edit to aoestats_worker;
-grant select, insert, update, delete on live_match, matchup_stats, elo_stats to aoestats_worker;
+grant select, insert, update, delete on live_match, matchup_stats, elo_stats, game_hour to aoestats_worker;
 grant select, insert, delete on ranked_block, pending_game to aoestats_worker;
