@@ -19,5 +19,6 @@ if ! demo_compose exec -T postgres psql -U postgres -lqtA | cut -d'|' -f1 | grep
   exit 2
 fi
 export DATABASE_URL="postgresql://postgres:$password@127.0.0.1:55439/aoe_demo" REDIS_URL=''
+(cd backend && uv run --frozen alembic upgrade head)
 cd frontend
 exec npm run dev -- --host 0.0.0.0 --port 5274 --strictPort "$@"

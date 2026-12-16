@@ -57,12 +57,12 @@ Open [the demo](http://127.0.0.1:5274/) and look for **Sample data**. Try [an El
 
 If you use a local proxy, set `AOE_DEV_HOST` in the ignored `frontend/.env.local` to allow one additional trusted hostname in Vite. Keep the demo on loopback. It uses the local PostgreSQL administrator account.
 
-After the first setup, `ops/develop` starts PostgreSQL and the site in one step. It listens on all interfaces for access over a private network such as Tailscale. Use it only on a network you trust. Extra arguments go to Vite.
+After the first setup, `ops/develop` starts PostgreSQL, applies pending migrations to `aoe_demo` and starts the site. It listens on all interfaces for access over a private network such as Tailscale. Use it only on a network you trust. Extra arguments go to Vite. If you start Vite manually after pulling schema changes, run `(cd backend && uv run --frozen alembic upgrade head)` with the demo environment first.
 
 ### Reading a report
 
 - The rankings page starts on the latest published patch. Insights compares up to five patches ending at the selected release. Select a crest to follow a civilization. A civilization needs at least 50 distinct games in a frame to appear.
-- Below the civilization chart, **Game activity** shows when games start over the last 90 UTC days and how many ranked games start each day. These charts ignore page filters. Hover, tap or use the arrow keys to inspect counts. The standard demo only has 2025 games. See examples with recent synthetic games on [desktop](docs/game-activity.png) and [mobile](docs/game-activity-mobile.png).
+- Below the civilization chart, **Game activity** shows when games start over the last 90 UTC days and how many ranked games start each day. These charts ignore page filters. Hover, tap or use the arrow keys to inspect counts. A fresh demo places 1,000 games in the 90 days leading up to setup. See examples with synthetic games on [desktop](docs/game-activity.png) and [mobile](docs/game-activity-mobile.png).
 - Choose **Date range** under **Patch or dates**. The range defaults to the last 180 days through today in UTC. Set both dates or use **Quick dates**. Last month selects the previous calendar month. Last 30 days includes today. Apply saves the actual dates in the URL, so opening a shared link later keeps the selection.
 - Try [monthly Britons rankings](http://127.0.0.1:5274/civs/britons?from=2025-02-01&to=2025-07-31&interval=month) in the demo or [watch the walkthrough](docs/time-ranges.mp4). Weeks start on the first date. Months, quarters and years follow the calendar. Only the selected days count. Rank changes compare the final two periods.
 - Elo uses the average rating before the match. A range of 1000–1300 includes games above 1000 and up to and including 1300. The win rate and pick rate charts share cutoffs at 1000, 1100, 1200, 1400 and 2000. Custom splits override them. Quick Elo keeps its own presets.
