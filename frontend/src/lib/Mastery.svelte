@@ -21,7 +21,7 @@
       <p>
         {detail
           ? 'Win rate by previous games with ' + displayName(detail)
-          : 'First observed game vs. 10+ previous games with the same civilization'} ·
+          : 'Win rate by previous games with the same civilization'} ·
         <a href="/faq#mastery">How it works ↗</a>
       </p>
     </div>
@@ -38,7 +38,7 @@
   {/if}
   <div class="note">
     <span>
-      Minimum {minimumGames} games and {minimumPlayers} players per group. Groups can contain different players.
+      Minimum {minimumGames} games and {minimumPlayers} players per group. 50+ means more than 50 prior games.
     </span>
     <span>Updated {updated.slice(0, 10)} {updated.slice(11, 16)} UTC</span>
   </div>

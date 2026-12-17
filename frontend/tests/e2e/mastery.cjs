@@ -30,6 +30,11 @@ const assert = require('node:assert/strict');
       await spread.uncheck();
       assert.equal(await panel.locator('.plot circle').count(), 0);
       await spread.check();
+      assert.deepEqual(
+        (await panel.locator('thead th').allTextContents()).slice(1, 5).map((t) => t.trim()),
+        ['First WR', '1–20 WR', '21–50 WR', '50+ WR'],
+      );
+      assert.equal((await rows.first().locator('td').nth(4).innerText()).trim(), '—');
       const sort = panel.getByRole('button', { name: /^Gap/ });
       await sort.click();
       assert.equal(await panel.locator('th[aria-sort=ascending]').count(), 1);
@@ -37,7 +42,7 @@ const assert = require('node:assert/strict');
       await toggle.press('Enter');
       assert.equal(await rows.count(), count);
       const gaps = await rows
-        .locator('td:nth-child(4)')
+        .locator('td:nth-child(6)')
         .evaluateAll((cells) => cells.map((c) => parseFloat(c.textContent)));
       assert.deepEqual(
         gaps,
@@ -55,7 +60,8 @@ const assert = require('node:assert/strict');
       await panel.locator('.curve').waitFor();
       assert(await page.locator('.jump a[href="#mastery"]').isVisible());
       assert.equal(await rows.count(), 4);
-      assert.equal(await panel.locator('circle').count(), 4);
+      assert.deepEqual(await rows.locator('td:first-child').allInnerTexts(), ['0', '1–20', '21–50', '50+']);
+      assert.equal(await panel.locator('circle').count(), 2);
       await fits();
       await go('/insights?patch=all&min=2200&map=arena#mastery');
       await panel.getByText(/Too few games/).waitFor();

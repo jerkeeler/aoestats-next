@@ -7,8 +7,8 @@ import { masteryReport } from '../src/lib/server/mastery';
 vi.mock('$app/env/private', () => ({ REDIS_URL: '' }));
 
 const rows = [
-  { name: 'britons', band: 3, games: 400, wins: 220, players: 50, margin: 5 },
-  { name: 'britons', band: 1, games: 199, wins: 90, players: 100, margin: 3 },
+  { name: 'britons', band: 1, games: 400, wins: 220, players: 50, margin: 5 },
+  { name: 'britons', band: 3, games: 199, wins: 90, players: 100, margin: 3 },
   { name: 'britons', band: 0, games: 200, wins: 90, players: 200, margin: 6 },
   { name: 'britons', band: 2, games: 201, wins: 100, players: 49, margin: 4 },
   { name: 'franks', band: 0, games: 500, wins: 499, players: 500, margin: 1 },
@@ -18,16 +18,40 @@ test('experience thresholds suppress sparse points without dropping their picks 
   const result = curves(rows);
   expect(result[0].points).toEqual([
     expect.objectContaining({ label: '0', rate: 45, low: 39, high: 51 }),
+    expect.objectContaining({ label: '1–20', rate: 55 }),
     null,
     null,
-    expect.objectContaining({ label: '10+', rate: 55 }),
   ]);
   expect(result[1].points[0]?.high).toBe(100);
   expect(result[0].overall).toBe(50);
   expect(comparisons(result)).toEqual([
-    { name: 'britons', first: 45, experienced: 55, gap: 10, share: 40, games: 400, players: 50 },
+    {
+      name: 'britons',
+      first: 45,
+      returning: 55,
+      regular: null,
+      veteran: null,
+      gap: 10,
+      share: 40,
+      games: 400,
+      players: 50,
+    },
   ]);
   expect(comparisons(curves([]))).toEqual([]);
+});
+
+test('later rates qualify independently and missing rates sort last in both directions', () => {
+  const [top] = comparisons(curves(rows.map((row) => ({ ...row, games: 400, players: 50 }))));
+  expect(top.regular).toBe(25);
+  expect(top.veteran).toBe(22.5);
+  const [sparse] = comparisons(curves(rows));
+  const data = [{ ...sparse, name: 'aztecs' }, top, { ...top, name: 'franks', regular: 24, veteran: 23 }];
+  for (const key of ['regular', 'veteran'] as const) {
+    const sorted = (ascending: boolean) => sortedComparisons(data, key, ascending).map((r) => r.name);
+    const names = key === 'regular' ? ['franks', 'britons'] : ['britons', 'franks'];
+    expect(sorted(true)).toEqual([...names, 'aztecs']);
+    expect(sorted(false)).toEqual([...names.reverse(), 'aztecs']);
+  }
 });
 
 test('sort before taking the top ten, break ties by name and keep the chart centered', () => {

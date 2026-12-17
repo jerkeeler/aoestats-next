@@ -1,4 +1,4 @@
-export const priorGames = ['0', '1–4', '5–9', '10+'];
+export const priorGames = ['0', '1–20', '21–50', '50+'];
 export const minimumGames = 200;
 export const minimumPlayers = 50;
 
@@ -42,18 +42,19 @@ export type Curve = ReturnType<typeof curves>[number];
 
 export function comparisons(data: Curve[]) {
   return data.flatMap(({ name, points, games }) => {
-    const first = points[0],
-      experienced = points[3];
-    if (!first || !experienced) return [];
+    const [first, returning, regular, veteran] = points;
+    if (!first || !returning) return [];
     return [
       {
         name,
         first: first.rate,
-        experienced: experienced.rate,
-        gap: experienced.rate - first.rate,
-        share: (100 * experienced.games) / games,
-        games: experienced.games,
-        players: experienced.players,
+        returning: returning.rate,
+        regular: regular?.rate ?? null,
+        veteran: veteran?.rate ?? null,
+        gap: returning.rate - first.rate,
+        share: (100 * returning.games) / games,
+        games: returning.games,
+        players: returning.players,
       },
     ];
   });
@@ -64,8 +65,12 @@ export type Metric = keyof Comparison;
 
 export function sortedComparisons(rows: Comparison[], metric: Metric, ascending: boolean) {
   return rows.slice().sort((a, b) => {
-    const order = metric === 'name' ? a.name.localeCompare(b.name) : a[metric] - b[metric];
-    return (ascending ? order : -order) || a.name.localeCompare(b.name);
+    const byName = a.name.localeCompare(b.name);
+    if (metric === 'name') return ascending ? byName : -byName;
+    const left = a[metric],
+      right = b[metric];
+    if (left === null || right === null) return Number(left === null) - Number(right === null) || byName;
+    return (ascending ? left - right : right - left) || byName;
   });
 }
 

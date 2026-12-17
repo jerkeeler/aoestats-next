@@ -3,17 +3,19 @@
   import TableExpansion, { previewSize } from './TableExpansion.svelte';
   import { displayName } from './filters';
   import { spreadCrests } from './insightSeries';
-  import { sortedComparisons, winScale, type Comparison, type Metric } from './mastery';
+  import { priorGames, sortedComparisons, winScale, type Comparison, type Metric } from './mastery';
 
   let { rows, query }: { rows: Comparison[]; query: string } = $props();
   const columns: [Metric, string][] = [
     ['name', 'Civilization'],
     ['first', 'First WR'],
-    ['experienced', '10+ WR'],
+    ['returning', priorGames[1] + ' WR'],
+    ['regular', priorGames[2] + ' WR'],
+    ['veteran', priorGames[3] + ' WR'],
     ['gap', 'Gap'],
-    ['share', '10+ share'],
-    ['games', '10+ games'],
-    ['players', '10+ players'],
+    ['share', '1–20 share'],
+    ['games', '1–20 games'],
+    ['players', '1–20 players'],
   ];
   const gap = (n: number) => (n >= 0.05 ? '+' : '') + (Math.abs(n) < 0.05 ? 0 : n).toFixed(1) + ' pp';
   let metric = $state<Metric>('gap');
@@ -28,13 +30,13 @@
   let selected = $derived(rows.find((r) => r.name === (choice || hover)) ?? sorted[0]);
   let width = $state(0),
     height = $state(0);
-  let scale = $derived(winScale(rows.flatMap((r) => [r.first, r.experienced])));
+  let scale = $derived(winScale(rows.flatMap((r) => [r.first, r.returning])));
   let locations = $derived(
     spreadCrests(
       names.map((row) => ({
         row,
         x: scale.position(row.first),
-        y: 100 - scale.position(row.experienced),
+        y: 100 - scale.position(row.returning),
       })),
       50,
       50,
@@ -52,7 +54,7 @@
 <div class="compare">
   <div class="chart">
     <div class="axis">
-      <span>10+ win rate ↑</span>
+      <span>1–20 win rate ↑</span>
       <label class="check"><input type="checkbox" bind:checked={spread} />Spread mastery crests</label>
     </div>
     <div class="plot" bind:clientWidth={width} bind:clientHeight={height}>
@@ -84,8 +86,8 @@
           aria-label={displayName(row.name) +
             ', first ' +
             row.first.toFixed(1) +
-            '%, 10+ ' +
-            row.experienced.toFixed(1) +
+            '%, 1–20 ' +
+            row.returning.toFixed(1) +
             '%'}
           aria-pressed={choice === row.name}
           onmouseenter={() => (hover = row.name)}
@@ -121,8 +123,8 @@
         <dd>{selected.first.toFixed(1)}%</dd>
       </div>
       <div>
-        <dt>10+ prior games</dt>
-        <dd>{selected.experienced.toFixed(1)}%</dd>
+        <dt>1–20 prior games</dt>
+        <dd>{selected.returning.toFixed(1)}%</dd>
       </div>
       <div>
         <dt>Win rate gap</dt>
@@ -130,9 +132,8 @@
       </div>
     </dl>
     <p>
-      {selected.players.toLocaleString('en-US')} players with 10+ prior games account for {selected.share.toFixed(
-        1,
-      )}% of {displayName(selected.name)} picks.
+      The 1–20 group includes {selected.players.toLocaleString('en-US')} players and accounts for
+      {selected.share.toFixed(1)}% of {displayName(selected.name)} picks. The two groups can include different players.
     </p>
     <a href="/civs/{encodeURIComponent(selected.name)}{query}#mastery">
       {displayName(selected.name)} curve →
@@ -141,7 +142,7 @@
 </div>
 <div class="heading">
   <h3>Mastery leaderboard</h3>
-  <span>{rows.length} civilizations · Gap in percentage points</span>
+  <span>{rows.length} civilizations · Gap = 1–20 WR − First WR (pp) · A dash means too little data</span>
 </div>
 <div class="scroll">
   <table id="mastery-rows" aria-label="Mastery leaderboard">
@@ -169,7 +170,14 @@
             </a>
           </td>
           <td>{row.first.toFixed(1)}%</td>
-          <td>{row.experienced.toFixed(1)}%</td>
+          <td>{row.returning.toFixed(1)}%</td>
+          {#each [row.regular, row.veteran] as rate}
+            <td>
+              {#if rate === null}<span class="missing" title="Insufficient data">
+                  —
+                </span>{:else}{rate.toFixed(1)}%{/if}
+            </td>
+          {/each}
           <td class:positive={row.gap > 0} class:negative={row.gap < 0}>{gap(row.gap)}</td>
           <td>{row.share.toFixed(1)}%</td>
           <td>{row.games.toLocaleString('en-US')}</td>
@@ -199,8 +207,10 @@
     align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
+    gap: 8px;
   }
   .axis label {
+    flex: none;
     gap: 6px;
     font-size: 12px;
     height: auto;
@@ -329,6 +339,9 @@
     height: 43px;
     white-space: nowrap;
     padding-block: 6px;
+  }
+  .missing {
+    color: var(--muted);
   }
   .chosen {
     background: rgb(var(--c-accent) / 0.07);

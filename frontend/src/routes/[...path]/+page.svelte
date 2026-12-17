@@ -251,9 +251,10 @@
         estimate the 95% intervals because players can appear repeatedly.
       </p>
       <p>
-        The leaderboard compares civilizations with enough data in both endpoint groups. The gap subtracts
-        first-game win rate from win rate with 10 or more prior games. The 10+ share is the percentage of that
-        civilization’s picks from the latter group. Players who win may keep playing the civilization. The gap
+        We group picks by 0, 1–20, 21–50 and more than 50 prior games. The leaderboard requires enough data
+        for the first two groups. A dash means the group has too few picks or players. The gap subtracts
+        first-game win rate from the 1–20 win rate. The 1–20 share measures how often players with 1–20 prior
+        games made that civilization’s picks. Players who win may keep playing the civilization. The gap
         cannot tell you how much practice will improve your results.
       </p>
       <h2 id="synergy">How do team synergies work?</h2>
