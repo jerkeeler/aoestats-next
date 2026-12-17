@@ -1,7 +1,7 @@
 <script lang="ts">
   import { band, displayName } from './filters';
   import { difference, teamMatrix, type TeamRow } from './matrix';
-  import TableDisclosure from './TableDisclosure.svelte';
+  import TableExpansion, { previewSize } from './TableExpansion.svelte';
   import Crest from './Crest.svelte';
 
   let { teams, detail, query, cuts }: { teams: TeamRow[]; detail: string; query: string; cuts: number[] } =
@@ -26,79 +26,83 @@
     });
     return rows.sort((a, b) => b[metric] - a[metric] || b.teams - a.teams || a.name.localeCompare(b.name));
   });
+  let expanded = $state(false);
+  let shown = $derived(expanded ? sorted : sorted.slice(0, previewSize));
 </script>
 
 {#if pairs.length}
   <section class="panel" id="synergies">
-    <TableDisclosure title="Team synergies">
-      <div class="bar">
+    <div class="bar">
+      <div>
+        <h2>Team synergies</h2>
         <p>
           Win rate with {displayName(detail)} compared with the average when apart.
           <a href="/faq#synergy">How it works ↗</a>
         </p>
-        <div class="tools">
-          <select
-            aria-label="Team size"
-            value={selected}
-            onchange={(e) => {
-              size = Number(e.currentTarget.value);
-              bucket = -1;
-            }}
-          >
-            {#each sizes as n}<option value={n}>{n}v{n}</option>{/each}
-          </select>
-          {#if cuts.length}
-            <select aria-label="Teammate Elo" bind:value={bucket}>
-              <option value={-1}>All Elo bands</option>
-              {#each bands as k}<option value={k}>{band(k, cuts)}</option>{/each}
-            </select>
-          {/if}
-          <select aria-label="Minimum teams" bind:value={minimum}>
-            <option value={0}>All samples</option>
-            {#each [20, 50, 100, 500] as n}<option value={n}>{n}+ teams</option>{/each}
-          </select>
-        </div>
       </div>
-      <table aria-label="Teammates">
-        <thead>
+      <div class="tools">
+        <select
+          aria-label="Team size"
+          value={selected}
+          onchange={(e) => {
+            size = Number(e.currentTarget.value);
+            bucket = -1;
+          }}
+        >
+          {#each sizes as n}<option value={n}>{n}v{n}</option>{/each}
+        </select>
+        {#if cuts.length}
+          <select aria-label="Teammate Elo" bind:value={bucket}>
+            <option value={-1}>All Elo bands</option>
+            {#each bands as k}<option value={k}>{band(k, cuts)}</option>{/each}
+          </select>
+        {/if}
+        <select aria-label="Minimum teams" bind:value={minimum}>
+          <option value={0}>All samples</option>
+          {#each [20, 50, 100, 500] as n}<option value={n}>{n}+ teams</option>{/each}
+        </select>
+      </div>
+    </div>
+    <table id="teammate-rows" aria-label="Teammates">
+      <thead>
+        <tr>
+          <th>Teammate</th>
+          <th><button onclick={() => (metric = 'teams')}>Teams{metric === 'teams' ? ' ↓' : ''}</button></th>
+          <th><button onclick={() => (metric = 'rate')}>Together{metric === 'rate' ? ' ↓' : ''}</button></th>
+          <th class="apart">Apart</th>
+          <th>
+            <button onclick={() => (metric = 'synergy')}>Synergy{metric === 'synergy' ? ' ↓' : ''}</button>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {#each shown as { name, cell, synergy }}
           <tr>
-            <th>Teammate</th>
-            <th><button onclick={() => (metric = 'teams')}>Teams{metric === 'teams' ? ' ↓' : ''}</button></th>
-            <th>
-              <button onclick={() => (metric = 'rate')}>Together{metric === 'rate' ? ' ↓' : ''}</button>
-            </th>
-            <th class="apart">Apart</th>
-            <th>
-              <button onclick={() => (metric = 'synergy')}>Synergy{metric === 'synergy' ? ' ↓' : ''}</button>
-            </th>
+            <td>
+              <a class="entity" href="/civs/{encodeURIComponent(name)}{query}">
+                <Crest {name} size={28} />{displayName(name)}
+              </a>
+            </td>
+            <td title="{cell.w}W · {cell.n - cell.w}L">
+              {cell.n.toLocaleString('en-US')}{cell.thin ? '*' : ''}
+            </td>
+            <td>{cell.rate.toFixed(1)}%</td>
+            <td class="apart">{cell.baseline === undefined ? '—' : cell.baseline.toFixed(1) + '%'}</td>
+            <td class:win={synergy > 0} class:loss={cell.baseline !== undefined && synergy < 0}>
+              {difference(cell)}
+            </td>
           </tr>
-        </thead>
-        <tbody>
-          {#each sorted as { name, cell, synergy }}
-            <tr>
-              <td>
-                <a class="entity" href="/civs/{encodeURIComponent(name)}{query}">
-                  <Crest {name} size={28} />{displayName(name)}
-                </a>
-              </td>
-              <td title="{cell.w}W · {cell.n - cell.w}L">
-                {cell.n.toLocaleString('en-US')}{cell.thin ? '*' : ''}
-              </td>
-              <td>{cell.rate.toFixed(1)}%</td>
-              <td class="apart">{cell.baseline === undefined ? '—' : cell.baseline.toFixed(1) + '%'}</td>
-              <td class:win={synergy > 0} class:loss={cell.baseline !== undefined && synergy < 0}>
-                {difference(cell)}
-              </td>
-            </tr>
-          {:else}
-            <tr><td colspan="5">No teammates meet this minimum.</td></tr>
-          {/each}
-        </tbody>
-      </table>
-      {#if sorted.some((r) => r.cell.thin)}<p class="note">
-          * Fewer than 20 teams together or for either civ apart.
-        </p>{/if}
-    </TableDisclosure>
+        {:else}
+          <tr><td colspan="5">No teammates meet this minimum.</td></tr>
+        {/each}
+      </tbody>
+    </table>
+    {#if shown.some((r) => r.cell.thin)}<p class="note">
+        * Fewer than 20 teams together or for either civ apart.
+      </p>{/if}
+    {#if sorted.length > previewSize}
+      <TableExpansion bind:expanded controls="teammate-rows" count={sorted.length} label="teammates" />
+    {/if}
   </section>
 {/if}
 

@@ -104,8 +104,7 @@ const assert = require('node:assert/strict');
       }
       assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await p.locator('header nav a[href^="/maps"]').click();
-      await p.locator('#rankings summary').click();
-      await p.locator('#rankings a[href^="/maps/arabia"]').first().click();
+      await p.locator('a[href^="/maps/arabia"]').first().click();
       await p.waitForURL('**/maps/arabia?*');
       checkDates();
       assert.equal(

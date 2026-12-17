@@ -372,6 +372,11 @@
             </div>
           {/if}
         {/if}
+        {#if data.mapPicks.length}
+          <div class="jump">
+            <a href="#rankings">Map rankings</a><a href="#map-matrix">Civilizations by map ↓</a>
+          </div>
+        {/if}
         {#if data.detail && data.teams.some((r) => r.name !== r.partner)}
           <div class="jump"><a href="#history">History</a><a href="#synergies">Team synergies ↓</a></div>
         {/if}
@@ -448,8 +453,7 @@
               cuts={data.ranked ? f.cuts : []}
               detail={data.detail}
               {compact}
-              collapsible={home}
-              disclosureTitle={data.ranked && data.page === 'maps' && !data.detail ? 'Map rankings' : ''}
+              collapsible={home || (data.ranked && data.page === 'maps' && !data.detail)}
             />
           {/each}
         </div>

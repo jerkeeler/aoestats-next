@@ -1,7 +1,6 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import TableExpansion, { previewSize } from './TableExpansion.svelte';
   import { clock, mapQuery } from './ranked';
-  import TableDisclosure from './TableDisclosure.svelte';
   import Crest from './Crest.svelte';
   import { displayName as label, titles, dimensions, band } from './filters';
   import type { Row } from './server/stats';
@@ -14,7 +13,6 @@
     detail,
     compact = false,
     collapsible = false,
-    disclosureTitle = '',
   }: {
     rows: Row[];
     kind: string;
@@ -24,7 +22,6 @@
     detail: string;
     compact?: boolean;
     collapsible?: boolean;
-    disclosureTitle?: string;
   } = $props();
   let sort = $state(''),
     asc = $state(false),
@@ -81,7 +78,6 @@
       .sort(compare),
   );
   let expanded = $state(false);
-  let panel: HTMLElement;
   // Keep every requested Elo band visible when previewing the rankings.
   let ranked = $derived.by(() => {
     let rank = 0;
@@ -90,44 +86,28 @@
       return { row, rank: ++rank };
     });
   });
-  let canExpand = $derived(collapsible && ranked.some((item) => item.rank > 10));
-  let shown = $derived(canExpand && !expanded ? ranked.filter((item) => item.rank <= 10) : ranked);
-  async function toggle() {
-    expanded = !expanded;
-    await tick();
-    if (!expanded && panel.getBoundingClientRect().top < 0) panel.scrollIntoView({ block: 'start' });
-  }
+  let canExpand = $derived(collapsible && ranked.some((item) => item.rank > previewSize));
+  let shown = $derived(canExpand && !expanded ? ranked.filter((item) => item.rank <= previewSize) : ranked);
+  let tableId = $derived(kind === 'maps' ? 'map-rows' : 'civilization-rows');
 </script>
 
-<section class="panel ranking" class:collapsible bind:this={panel}>
-  {#if disclosureTitle}
-    <TableDisclosure title={disclosureTitle}>{@render content()}</TableDisclosure>
-  {:else}
-    {@render content()}
-  {/if}
-</section>
-
-{#snippet content()}
-  {#if !disclosureTitle || rows.length > 8}
-    <div class="bar">
-      {#if !disclosureTitle}<h2>
-          {kind === 'civs' && !base && !detail ? 'Civilization rankings' : titles[kind]}
-        </h2>{/if}
-      {#if compact}<a href="{base}/{kind}{query}">View all →</a>
-      {:else if rows.length > 8}
-        {#if !neutral && !base}<select aria-label={'Minimum picks for ' + titles[kind]} bind:value={minPicks}>
-            <option value={0}>All samples</option>{#each [10, 20, 50, 100, 500] as n}<option value={n}>
-                {n}+ picks
-              </option>{/each}
-          </select>{/if}
-        <input
-          type="search"
-          aria-label={'Search ' + titles[kind]}
-          placeholder="Search…"
-          bind:value={search}
-        />{/if}
-    </div>
-  {/if}
+<section class="panel ranking" class:collapsible>
+  <div class="bar">
+    <h2>{kind === 'civs' && !base && !detail ? 'Civilization rankings' : titles[kind]}</h2>
+    {#if compact}<a href="{base}/{kind}{query}">View all →</a>
+    {:else if rows.length > 8}
+      {#if !neutral && !base}<select aria-label={'Minimum picks for ' + titles[kind]} bind:value={minPicks}>
+          <option value={0}>All samples</option>{#each [10, 20, 50, 100, 500] as n}<option value={n}>
+              {n}+ picks
+            </option>{/each}
+        </select>{/if}
+      <input
+        type="search"
+        aria-label={'Search ' + titles[kind]}
+        placeholder="Search…"
+        bind:value={search}
+      />{/if}
+  </div>
   {#if team || movement}
     <div class="explain">
       {#if team}<span>
@@ -138,7 +118,7 @@
       {#if movement}<span>Rank Δ · {movement.previous} → {movement.patch}</span>{/if}
     </div>
   {/if}
-  <table id={collapsible ? 'civilization-rows' : undefined}>
+  <table id={collapsible ? tableId : undefined}>
     <thead>
       <tr>
         {#each columns as [key, title]}<th
@@ -217,16 +197,15 @@
     </tbody>
   </table>
   {#if canExpand}
-    <button class="expand" aria-controls="civilization-rows" aria-expanded={expanded} onclick={toggle}>
-      {#if expanded}Show top 10{cuts.length ? ' per band' : ''}
-      {:else if cuts.length}Show all {sorted.length} results
-      {:else}Show all {sorted.length} civilizations{/if}
-      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none">
-        <path d="m3 6 5 5 5-5" stroke="currentColor" stroke-width="1.6" />
-      </svg>
-    </button>
+    <TableExpansion
+      bind:expanded
+      controls={tableId}
+      count={sorted.length}
+      label={kind === 'maps' ? 'maps' : 'civilizations'}
+      perBand={cuts.length > 0}
+    />
   {/if}
-{/snippet}
+</section>
 
 <style>
   .explain {
@@ -272,26 +251,6 @@
     text-align: right;
     font: 12px 'IBM Plex Mono';
     color: var(--muted);
-  }
-  .expand {
-    width: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    padding: 12px;
-    background: var(--surface-2);
-    border: 0;
-    border-top: 1px solid var(--line);
-    color: var(--accent);
-    font-size: 14px;
-    font-weight: 600;
-  }
-  .expand:hover {
-    color: var(--accent-hover);
-  }
-  .expand[aria-expanded='true'] svg {
-    transform: rotate(180deg);
   }
   @container (min-width:337px) and (max-width:655px) {
     .collapsible .share {
