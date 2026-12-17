@@ -1,3 +1,4 @@
+import type { MapPick, TeamRow } from '../matrix';
 import { markdownSource, renderChangelog, type ChangelogText } from '../changelog';
 import { backups } from './backups';
 import { cached } from './cache';
@@ -157,6 +158,8 @@ export async function report(path: string, q: URLSearchParams) {
         : [],
     eloBands: f.cuts.length ? f.cuts : chartBands,
     pairs: [] as Pair[],
+    mapPicks: [] as MapPick[],
+    teams: [] as TeamRow[],
     trends: [] as InsightRow[],
     drafts: [] as { name: string; picks: number; bans: number; first_picks: number }[],
     events,
@@ -258,6 +261,29 @@ export async function report(path: string, q: URLSearchParams) {
   const bucket = cutoffs
     ? `width_bucket(elo,${cutoffs}::float8[]) - case when elo=any(${cutoffs}::float8[]) then 1 else 0 end`
     : '0';
+  const games = fast ? where + ' and size>1 and seconds between 300 and 10800' : where;
+  if (ranked && page === 'maps' && !detail) {
+    const sql = `select ${civ} name, g.map, ${bucket} bucket, count(*)::int picks,
+      count(*) filter(where s.won)::int wins
+      from game g join seat s on s.game=g.id left join catalog c on c.id=s.civ
+      where ${games} and g.map is not null group by 1,2,3`;
+    result.mapPicks = await cached(version, [sql, args], async () => (await db.query(sql, args)).rows);
+  }
+  if (ranked && page === 'civs' && f.mode.includes('team_')) {
+    // One row per side before expanding at most four distinct civilizations.
+    const values = detail ? [...args, detail] : args;
+    const sql = `with sides as (
+      select g.id,s.team,g.size/2 as side_size,${bucket} bucket,bool_or(s.won) won,
+        array_agg(distinct ${civ}) members
+      from game g join seat s on s.game=g.id left join catalog c on c.id=s.civ
+      where ${games} and s.team is not null and g.size in (4,6,8) group by 1,2,3,4)
+      select a as name,b as partner,side_size as size,bucket,count(*)::int teams,
+        count(*) filter(where won)::int wins
+      from sides cross join lateral unnest(members) a cross join lateral unnest(members) b
+      where a collate "C" <= b ${detail ? `and (a=b or a=$${values.length} or b=$${values.length})` : ''}
+      group by 1,2,3,4`;
+    result.teams = await cached(version, [sql, values], async () => (await db.query(sql, values)).rows);
+  }
   if (ranked && page === 'civs' && !detail) {
     // A 100-point cell can only be reused when no boundary cuts through it.
     const summarized =

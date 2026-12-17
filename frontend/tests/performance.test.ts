@@ -66,6 +66,23 @@ async function seed() {
       [patch, end - days + 1 + (patch - 1) * 30, maps, civs, data, blockSize],
     );
   }
+  // 300,000 4v4 games exercise the largest team size and all six pairs per side.
+  for (let patch = 64; patch <= 73; patch++) {
+    const data = Buffer.alloc(30 * perDay * 48);
+    for (let i = 0; i < data.length; i += 48) {
+      data.writeInt32BE(500 + next(1500), i);
+      data.writeDoubleBE(300 + next(4800), i + 4);
+      data.writeUInt16BE(next(maps.length), i + 12);
+      data[i + 15] = 8;
+      for (let j = 0; j < 8; j++) data.set([0, next(civs.length), 1 + (j % 2), j % 2], i + 16 + j * 4);
+    }
+    await client.query(
+      `insert into blocks(mode,patch,day,maps,civs,data)
+       select 'team_random_map',$1,$2::int+i,$3,$4,substring($5::bytea from 1+i*48000 for 48000)
+       from generate_series(0,29) i`,
+      [patch, end - (74 - patch) * 30 + 1, maps, civs, data],
+    );
+  }
   await client.query('analyze blocks');
 }
 
@@ -81,6 +98,8 @@ async function measure(page: string, detail: string, params: string, expectedGam
     const result = await rankedReport('bench', selection);
     times.push(performance.now() - start);
     expect(result?.matches).toBeGreaterThan(0);
+    if (page === 'maps' && !detail) expect(result?.mapPicks.length).toBeGreaterThan(0);
+    if (f.mode === 'team_random_map') expect(result?.teams.some((r) => r.name !== r.partner)).toBe(true);
     if (expectedGames) expect(result?.matches).toBe(expectedGames);
     // Verify date pruning and payload reuse independently of host speed.
     if (f.range) expect(listed).toBe(epochDay(f.range.to) - epochDay(f.range.from) + 1);
@@ -108,6 +127,10 @@ test.skipIf(!process.env.PERF_DATABASE_URL)(
       await measure('overview', '', 'patch=all&min=937&max=1567&cuts=1211');
       await measure('civs', 'britons', 'patch=all');
       await measure('maps', 'arabia', 'patch=all');
+      await measure('maps', '', 'patch=all', days * perDay);
+      await measure('civs', '', 'mode=team_random_map&patch=73', 30000);
+      await measure('civs', '', 'mode=team_random_map&patch=all', 300000);
+      await measure('civs', 'britons', 'mode=team_random_map&patch=all');
       // Replacing one week of immutable blocks forces a cold read of those days only.
       await client.query('update blocks set id=gen_random_uuid() where day >= $1', [end - 6]);
       const week = await measure('overview', '', 'from=2025-12-25&to=2025-12-31&interval=week', 7 * perDay);

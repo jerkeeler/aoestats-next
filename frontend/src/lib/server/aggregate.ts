@@ -3,6 +3,8 @@ import { epochDay } from '../time';
 import type { InsightRow } from '../insightSeries';
 import { BIN_NAMES, BIN_SECONDS } from '../duration';
 import { civProfile, rankRows, type DetailStats } from '../ranked';
+import { TeamCounts } from './teams';
+import type { MapPick } from '../matrix';
 import type { Pair, Row } from './stats';
 
 export type Block = { patch: string; day?: number; maps: string[]; civs: string[]; data: Buffer };
@@ -98,6 +100,12 @@ export function aggregate(blocks: Block[], catalog: Map<string, string>, selecti
     duration: Count[][] = [],
     opponents: Count[][] = [];
   const history = new Map<string, Count[][]>();
+  const teams =
+    page === 'civs' && f.mode.includes('team_')
+      ? new TeamCounts(names, bands, profile ? target : null)
+      : null;
+  const picks = new Uint32Array(page === 'maps' && !detail ? bands * width * maps.length : 0);
+  const wins = new Uint32Array(picks.length);
   const pairCounts = new Uint32Array(matrix ? bands * width * width : 0);
   const pairWins = new Uint32Array(pairCounts.length);
   let sampleGame = 0,
@@ -144,6 +152,7 @@ export function aggregate(blocks: Block[], catalog: Map<string, string>, selecti
         counts.wins += Math.floor(size / 2);
         counts.seconds += seconds;
       }
+      if (current) teams?.addGame(view, start, size, civIndex, band);
       let selected = false;
       for (let i = start; i < offset; i += 4) {
         const civ = civIndex[view.getUint16(i)];
@@ -152,6 +161,11 @@ export function aggregate(blocks: Block[], catalog: Map<string, string>, selecti
         if (!current || (profile && civ !== target)) continue;
         if (!selected) matches++;
         selected = true;
+        if (picks.length) {
+          const key = (band * width + civ) * maps.length + map;
+          picks[key]++;
+          wins[key] += won;
+        }
         if (showCivs) ((civs[band] ??= [])[civ] ??= new Count()).add(matches, won, seconds);
         if (detail) {
           const bin = Math.floor(seconds / BIN_SECONDS);
@@ -177,6 +191,17 @@ export function aggregate(blocks: Block[], catalog: Map<string, string>, selecti
     }
   }
 
+  const mapPicks: MapPick[] = [];
+  picks.forEach((count, key) => {
+    if (count)
+      mapPicks.push({
+        name: names[Math.floor(key / maps.length) % width],
+        map: maps[key % maps.length],
+        bucket: Math.floor(key / (width * maps.length)),
+        picks: count,
+        wins: wins[key],
+      });
+  });
   const pairs: Pair[] = [];
   pairCounts.forEach((count, k) => {
     if (count)
@@ -220,5 +245,13 @@ export function aggregate(blocks: Block[], catalog: Map<string, string>, selecti
       rows.rating = result.rating;
     }
   }
-  return { rows, matches, pairs, detailStats, trends: page === 'insights' ? samples : [] };
+  return {
+    rows,
+    matches,
+    pairs,
+    mapPicks,
+    teams: teams?.rows() ?? [],
+    detailStats,
+    trends: page === 'insights' ? samples : [],
+  };
 }
