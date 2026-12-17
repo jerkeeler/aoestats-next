@@ -116,7 +116,8 @@ const { chromium } = require('playwright'),
         'Insights',
       ]);
       await p.locator('header nav a[href^="/maps"]').click();
-      await p.locator('a[href^="/maps/arabia"]').first().click();
+      await p.locator('#rankings summary').click();
+      await p.locator('#rankings a[href^="/maps/arabia"]').first().click();
       await p.waitForURL('**/maps/arabia?patch=all');
       assert(
         await p

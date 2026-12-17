@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { clock, mapQuery } from './ranked';
+  import TableDisclosure from './TableDisclosure.svelte';
   import Crest from './Crest.svelte';
   import { displayName as label, titles, dimensions, band } from './filters';
   import type { Row } from './server/stats';
@@ -13,6 +14,7 @@
     detail,
     compact = false,
     collapsible = false,
+    disclosureTitle = '',
   }: {
     rows: Row[];
     kind: string;
@@ -22,6 +24,7 @@
     detail: string;
     compact?: boolean;
     collapsible?: boolean;
+    disclosureTitle?: string;
   } = $props();
   let sort = $state(''),
     asc = $state(false),
@@ -97,22 +100,34 @@
 </script>
 
 <section class="panel ranking" class:collapsible bind:this={panel}>
-  <div class="bar">
-    <h2>{kind === 'civs' && !base && !detail ? 'Civilization rankings' : titles[kind]}</h2>
-    {#if compact}<a href="{base}/{kind}{query}">View all →</a>
-    {:else if rows.length > 8}
-      {#if !neutral && !base}<select aria-label={'Minimum picks for ' + titles[kind]} bind:value={minPicks}>
-          <option value={0}>All samples</option>{#each [10, 20, 50, 100, 500] as n}<option value={n}>
-              {n}+ picks
-            </option>{/each}
-        </select>{/if}
-      <input
-        type="search"
-        aria-label={'Search ' + titles[kind]}
-        placeholder="Search…"
-        bind:value={search}
-      />{/if}
-  </div>
+  {#if disclosureTitle}
+    <TableDisclosure title={disclosureTitle}>{@render content()}</TableDisclosure>
+  {:else}
+    {@render content()}
+  {/if}
+</section>
+
+{#snippet content()}
+  {#if !disclosureTitle || rows.length > 8}
+    <div class="bar">
+      {#if !disclosureTitle}<h2>
+          {kind === 'civs' && !base && !detail ? 'Civilization rankings' : titles[kind]}
+        </h2>{/if}
+      {#if compact}<a href="{base}/{kind}{query}">View all →</a>
+      {:else if rows.length > 8}
+        {#if !neutral && !base}<select aria-label={'Minimum picks for ' + titles[kind]} bind:value={minPicks}>
+            <option value={0}>All samples</option>{#each [10, 20, 50, 100, 500] as n}<option value={n}>
+                {n}+ picks
+              </option>{/each}
+          </select>{/if}
+        <input
+          type="search"
+          aria-label={'Search ' + titles[kind]}
+          placeholder="Search…"
+          bind:value={search}
+        />{/if}
+    </div>
+  {/if}
   {#if team || movement}
     <div class="explain">
       {#if team}<span>
@@ -211,7 +226,7 @@
       </svg>
     </button>
   {/if}
-</section>
+{/snippet}
 
 <style>
   .explain {
