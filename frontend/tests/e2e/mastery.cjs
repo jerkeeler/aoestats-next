@@ -86,8 +86,10 @@ const assert = require('node:assert/strict');
       assert.equal(await britons.getAttribute('aria-pressed'), 'true');
       await panel.getByLabel('Mastery civilization').selectOption('franks');
       await panel.getByRole('link', { name: 'Franks curve →' }).click();
-      await page.waitForURL('**/civs/franks?patch=all&cuts=1200#mastery');
+      await page.waitForURL('**/civs/franks?patch=all&cuts=1200#mastery', { waitUntil: 'networkidle' });
       await panel.locator('.curve').waitFor();
+      await page.evaluate(() => document.fonts.ready);
+      await panel.locator('.plot').scrollIntoViewIfNeeded();
       assert(await page.locator('.jump a[href="#mastery"]').isVisible());
       assert.equal(await rows.count(), 4);
       assert.deepEqual(await rows.locator('td:first-child').allInnerTexts(), ['0', '1–20', '21–50', '50+']);
@@ -102,10 +104,12 @@ const assert = require('node:assert/strict');
         const cell = rows.nth(i).locator('td').nth(1);
         const rate = await cell.locator('strong').innerText();
         const interval = await cell.locator('span').innerText();
-        const text = await tooltip.innerText();
+        const { text, left, right } = await tooltip.evaluate((el) => {
+          const { left, right } = el.getBoundingClientRect();
+          return { text: el.innerText, left, right };
+        });
         assert(text.includes(rate) && text.includes('95% CI ' + interval.replace('–', '%–')));
-        const box = await tooltip.boundingBox();
-        assert(box.x >= 0 && box.x + box.width <= width);
+        assert(left >= 0 && left < right && right <= width);
       }
       await bands.first().focus();
       assert.match(await tooltip.innerText(), /^0 prior games/);
