@@ -18,13 +18,20 @@ grant usage on schema published to aoestats_web;
 create or replace view published.catalog as
     select id,slug from public.catalog;
 create or replace view published.stats_state as
-    select version,game_count,updated_at,ranked_modes,ranked_days from public.stats_state;
+    select version,game_count,updated_at,ranked_modes,ranked_days,mastery_at from public.stats_state;
 create or replace view published.news with (security_barrier=true) as
     select id,released,jsonb_strip_nulls(jsonb_build_object(
         'markdown',changes->'markdown','changes',changes->'changes')) as changes
     from public.news where released <= (now() at time zone 'UTC')::date;
 create or replace view published.patch with (security_barrier=true) as
     select number,released,published,url,description from public.patch where published;
+grant usage on schema published to aoestats_worker;
+grant execute on function published.mastery to aoestats_web, aoestats_worker;
+create or replace view published.mastery_summary with (security_barrier=true) as
+    select patch,name,band,games,wins,players,margin,
+           gap_margin,classified,classified_players,specialists from public.mastery_summary
+    where patch is null or patch in (select number from published.patch);
+grant select on published.mastery_summary to aoestats_web;
 create or replace view published.event with (security_barrier=true) as
     select id,name,starts,location,prize,published,main from public.event where published;
 create or replace view published.draft with (security_barrier=true) as
@@ -76,6 +83,7 @@ grant select on patch, news to aoestats_admin;
 -- and identity/session management are never worker responsibilities.
 alter role aoestats_worker set search_path=public;
 grant select on catalog to aoestats_worker;
+grant select, insert, delete on mastery_pick, mastery_summary to aoestats_worker;
 grant select, insert on seat to aoestats_worker;
 grant usage on sequence seat_id_seq to aoestats_worker;
 grant select, insert, update on game, inbox, live_scan, poll_cursor, poll_page,

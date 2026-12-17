@@ -176,9 +176,41 @@ stats_state = Table(
     C("updated_at", timestamp),
     C("ranked_modes", sa.ARRAY(Text)),
     C("ranked_days", Boolean, nullable=False, server_default=sa.true()),
+    C("mastery_at", timestamp),
     CheckConstraint("singleton", name="stats_state_singleton_check"),
 )
 pending_game = Table("pending_game", meta, key())
+mastery_summary = Table(
+    "mastery_summary",
+    meta,
+    C("patch", Integer),
+    C("name", Text, nullable=False),
+    C("band", Integer, nullable=False),
+    C("games", Integer, nullable=False),
+    C("wins", Integer, nullable=False),
+    C("players", Integer, nullable=False),
+    C("margin", Float),
+    C("gap_margin", Float),
+    C("classified", Integer, nullable=False),
+    C("classified_players", Integer, nullable=False),
+    C("specialists", Integer, nullable=False),
+)
+mastery_pick = Table(
+    "mastery_pick",
+    meta,
+    C("civ", Text, nullable=False),
+    C("profile_id", BigInteger, nullable=False),
+    C("patch", Integer),
+    C("day", Date, nullable=False),
+    C("map", Text),
+    C("elo", Integer),
+    C("mirror", Boolean),
+    C("won", Boolean, nullable=False),
+    C("prior", sa.SmallInteger, nullable=False),
+    C("specialist", Boolean),
+    Index("mastery_civ", "civ"),
+    Index("mastery_patch", "patch"),
+)
 game_hour = Table(
     "game_hour",
     meta,

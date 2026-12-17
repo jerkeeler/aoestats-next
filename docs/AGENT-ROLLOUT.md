@@ -103,6 +103,12 @@ The command leaves the PostgreSQL service, Redis, the broker, the private codec 
 
 The first upgrade works from the previous checkout because its deploy script also starts the new init image. Starting with the updated script, `ops/deploy` also runs `alembic current --check-heads` before recording a successful release. Check schema compatibility before using the printed rollback command. Changing the application SHA never downgrades the database automatically. A release older than `ops/deploy` lacks the command. Return from one with `git switch main && git pull --ff-only && ops/deploy`.
 
+### Civilization mastery
+
+Revision `0004` creates the mastery tables. Revision `0005` tracks freshness. Revision `0006` backfills the private 1v1 experience snapshot and the default reports on the first `ops/deploy`. Bootstrap grants the web role access to grouped results. No separate command or scheduler is required. Allow space for the history sort, indexes, WAL and the previous snapshot during a refresh. Check the snapshot timestamp on Insights and open a civilization from the leaderboard. Confirm that the FAQ link explains specialist share and that gaps show confidence intervals. Narrow selections may only show sample counts.
+
+For rollback to `0003`, use the shutdown and rollback procedure below with `alembic downgrade 0003`. This drops the derived snapshots, reporting function and extended statistics view. The previous bootstrap recreates the view. It preserves all games and seats.
+
 ### Hourly game counts
 
 Revision `0003` scans game history once to populate `game_hour`. It skips pending games so refresh counts each start once. Use the routine release path above. To roll back to revision `0002`, follow the shutdown and rollback steps below with `alembic downgrade 0002`. This removes the hourly summary and its view while preserving daily ranked blocks and match history.

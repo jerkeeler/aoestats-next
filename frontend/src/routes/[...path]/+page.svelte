@@ -19,6 +19,7 @@
   import { periodLabel, periodTick } from '../../lib/time';
   import PatchHistory from '../../lib/PatchHistory.svelte';
   import Insights from '../../lib/Insights.svelte';
+  import Mastery from '../../lib/Mastery.svelte';
   import ActivityChart from '../../lib/ActivityChart.svelte';
   import Search from '../../lib/Search.svelte';
   import Presets from '../../lib/Presets.svelte';
@@ -236,6 +237,51 @@
         per selection, so a team game contributes several pairings. A dash means there are no pairings. Choose
         All civilizations to see the full matrix.
       </p>
+      <h2 id="mastery">What does civilization mastery measure?</h2>
+      <p>
+        We group ranked 1v1 Random Map picks by the number of earlier games we recorded for that player and
+        civilization. Zero means the first game we saw. We may have missed earlier games. We count eligible
+        mirrors and games on other maps, at other ratings and on previous public patches toward experience.
+        Filters only change which results we display. We combine Elo splits within the selected range.
+      </p>
+      <p>
+        We refresh daily and skip picks without a known player, civilization, result or start time. Each point
+        needs at least 200 picks from 50 players. The overall line includes all eligible picks in the
+        snapshot, even when we hide a point. A mirror can contribute two picks. We group results by player to
+        estimate the 95% intervals because players can appear repeatedly. For gaps we also account for players
+        in both groups. A neutral gap means its interval includes zero. A colored gap alone can’t establish
+        that practice caused the difference.
+      </p>
+      <p>
+        We group picks by 0, 1–20, 21–50 and more than 50 prior games. The leaderboard requires enough data
+        for the first two groups. The chart fixes first-game win rate on the horizontal axis. Each crest shows
+        1–20 win rate. A trail connects it to a diamond at the 21–50 win rate when that group qualifies. Only
+        the table and civilization page show 50+ results. Select a civilization to isolate its trail. A dash
+        means the group has too few picks or players. Each gap subtracts first-game win rate from that group’s
+        win rate, in percentage points. The 1–20 share is the percentage of that civilization’s picks in the
+        1–20 group. Players who win may keep playing the civilization. The gap cannot tell you how much
+        practice will improve your results.
+      </p>
+      <h2 id="specialist">What makes a civilization specialist?</h2>
+      <p>
+        Before each pick, we look back 90 days at the player’s ranked 1v1 Random Map games. We need at least
+        20 earlier eligible games across all civilizations. If the player used the chosen civilization in at
+        least 50% of them, we count this pick as a specialist pick. For example, 10 Britons games out of 20
+        qualify. Playing Britons 100 times out of 1,000 doesn’t. This measures how often a player chooses a
+        civilization. It says nothing about how good they are with it.
+      </p>
+      <p>
+        We include earlier mirrors and games on other maps, at other ratings and on other public patches. We
+        exclude the current game and any simultaneous starts. We can only count games we observed.
+      </p>
+      <p>
+        <strong>Specialist share</strong> is the percentage of a civilization’s classifiable picks in your
+        selection that came from specialists. Each pick counts once. We leave picks with too little history
+        out of both counts. <strong>Coverage</strong> tells you what fraction of all picks we could classify. For
+        example, if we could classify 400 of 1,000 picks and 100 qualified as specialist picks, coverage is 40%
+        and specialist share is 25%. We show the share once we can classify at least 200 picks from 50 distinct
+        players.
+      </p>
       <h2 id="synergy">How do team synergies work?</h2>
       <p>
         We count each distinct pair of civilizations once per team, even if two teammates pick the same civ.
@@ -380,6 +426,13 @@
         {#if data.detail && data.teams.some((r) => r.name !== r.partner)}
           <div class="jump"><a href="#history">History</a><a href="#synergies">Team synergies ↓</a></div>
         {/if}
+        {#if data.mastery}
+          <div class="jump">
+            {#if data.detail}<a href="#history">History</a>{/if}
+            <a href="#mastery">Civilization mastery ↓</a>
+            {#if data.activity}<a href="#activity">Game activity ↓</a>{/if}
+          </div>
+        {/if}
         {#if data.rows.patches}
           <PatchHistory
             calendar={f.range
@@ -416,6 +469,11 @@
           cuts={f.cuts}
           {query}
         />{/if}
+      {#if data.mastery && data.matches}
+        {#key query + data.detail}
+          <Mastery {...data.mastery} detail={data.detail} {query} />
+        {/key}
+      {/if}
       {#if data.drafts.length}
         <section class="panel">
           <div class="bar"><h2>Draft results</h2></div>
@@ -476,7 +534,7 @@
       {/if}
     {/key}
     {#if data.activity}
-      <section class="activity" aria-label="Game activity">
+      <section class="activity" id="activity" aria-label="Game activity">
         <h2>Game activity</h2>
         <p>All modes · Page filters don’t apply · Start times in UTC · Today is incomplete</p>
         <div class="grid">

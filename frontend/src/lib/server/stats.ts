@@ -5,6 +5,8 @@ import { cached } from './cache';
 import { db } from './db';
 import { rankedReport } from './blocks';
 import { insightRows, type InsightRow } from './insights';
+import { masteryReport } from './mastery';
+import type { Curve } from '../mastery';
 import { DATABASE_URL } from '$app/env/private';
 import { error } from '@sveltejs/kit';
 import { civProfile, rankRows, type DetailStats, type Movement } from '../ranked';
@@ -116,7 +118,8 @@ export async function report(path: string, q: URLSearchParams) {
   const state = ranked
     ? (
         await db.query(
-          "select version,game_count as count,to_jsonb(s)->'ranked_modes' as modes,to_jsonb(s)->'ranked_days' as days from stats_state s",
+          `select version,game_count as count,to_jsonb(s)->'ranked_modes' as modes,
+             to_jsonb(s)->'ranked_days' as days,to_jsonb(s)->>'mastery_at' as mastery from stats_state s`,
         )
       ).rows[0]
     : undefined;
@@ -161,6 +164,7 @@ export async function report(path: string, q: URLSearchParams) {
     mapPicks: [] as MapPick[],
     teams: [] as TeamRow[],
     trends: [] as InsightRow[],
+    mastery: null as { updated: string; curves: Curve[] } | null,
     drafts: [] as { name: string; picks: number; bans: number; first_picks: number }[],
     events,
     event,
@@ -182,6 +186,12 @@ export async function report(path: string, q: URLSearchParams) {
   };
   if (info || page === 'tournaments' || warning) return result;
   if (ranked && !f.range && f.patch !== 'all' && !patches.includes(f.patch)) error(400, 'Invalid patch');
+  if (state?.mastery && f.mode === 'random_map' && (history || page === 'insights')) {
+    result.mastery = {
+      updated: new Date(state.mastery).toISOString(),
+      curves: await masteryReport(db, f, detail, patches[0], state.mastery),
+    };
+  }
   if (state?.modes && (!f.range || state.days) && version && state.count != null) {
     const data = await rankedReport(version, { page, detail, f, recent, eloBands: result.eloBands });
     if (data) return { ...result, ...data };

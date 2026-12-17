@@ -66,6 +66,11 @@ def test_web_views_only(provisioned):
     assert run("select patch,day from ranked_block").all() == [(1234, 20089)]
     assert run("select patch,games,ranked from game_hour").all() == [(1234, 1, 1)]
     assert run("select ranked_days from stats_state").scalar() is True
+    assert run("select mastery_at from stats_state").scalar()
+    assert not run("select * from mastery_summary").all()
+    assert not run(
+        "select * from mastery(null,null,null,null,null,null,null,false)"
+    ).all()
     assert run("select ranked_modes from stats_state").scalar() == ["random_map"]
     assert run("select distinct patch from matchup_stats").scalars().all() == [1234]
     assert run("select id from game order by id").scalars().all() == ["a", "c"]
@@ -90,6 +95,8 @@ def test_web_views_only(provisioned):
         "live_match",
         "ranked_block",
         "game_hour",
+        "mastery_pick",
+        "mastery_summary",
         "poll_cursor",
         "seat",
         "game",
@@ -130,6 +137,9 @@ def test_worker_and_owner_permissions(provisioned):
     detect(c)
     assert run("select patch from game").scalar_one() == 3456
     assert run("select count(*) from seat").scalar() == 2
+    from aoestats.db.mastery import rebuild
+
+    rebuild(c)
     assert run("select sum(games) from elo_stats where kind='maps'").scalar() == 1
     assert run("select games,ranked from game_hour").one() == (1, 1)
 

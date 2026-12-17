@@ -5,6 +5,7 @@ import logging
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import insert
 
+from aoestats.db.mastery import latest_patch, rebuild
 from aoestats.db.models import patch
 from aoestats.db.summary import refresh
 
@@ -117,6 +118,7 @@ def reassign(c, *, edited_number=None):
 def reconcile(c, releases=(), *, backfill=False, override=None, infer=True):
     run = c.exec_driver_sql
     run("select pg_advisory_xact_lock(491725)")
+    previous_latest = latest_patch(c) if override else None
     changes = record_official(c, releases)
     if override:
         stmt = insert(patch).values(**override)
@@ -143,6 +145,10 @@ def reconcile(c, releases=(), *, backfill=False, override=None, infer=True):
     else:
         if backfill:
             refresh(c)
+        if published or (
+            override and ("published" in override or previous_latest != latest_patch(c))
+        ):
+            rebuild(c)
         if changes or inferred or published:
             run("update stats_state set version=gen_random_uuid()")
     return {

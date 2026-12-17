@@ -23,6 +23,7 @@ def game_start(i, now):
 
 def seed(c):
     rng = Random(10)
+    profiles = Random(42)
     now = datetime.now(UTC)
     init(c)
     c.execute(
@@ -109,8 +110,15 @@ def seed(c):
         )
         winner = rng.randrange(2)
         for j, v in enumerate(civs):
+            # Mix single appearances and returning players without changing the game fixtures.
+            profile = (
+                1000 + 4 * i + j
+                if profiles.random() < 0.25
+                else 2 * profiles.randrange(40) + j + 1
+            )
             seats.append(
                 {
+                    "profile_id": profile if mode == "random_map" else None,
                     "game": games[-1]["id"],
                     "civ": "redux:" + str(v),
                     "team": j % 2,
@@ -119,6 +127,39 @@ def seed(c):
                         ["Robin", "Alex" if i % 3 else "Kai"][j] if t else None
                     ),
                 }
+            )
+    c.execute(game.insert(), games)
+    c.execute(seat.insert(), seats)
+
+    games, seats = [], []
+    # Give each side 50 returning players with enough history for every mastery group.
+    for i in range(3000):
+        round_number, player = divmod(i, 50)
+        mid = f"practice{i}"
+        games.append(
+            dict(
+                id=mid,
+                mode="random_map",
+                seconds=1800,
+                size=2,
+                started=datetime(2025, 1, 1, tzinfo=UTC)
+                + timedelta(hours=round_number * 10),
+                patch=100001,
+                mirror=False,
+                map="arabia",
+                elo=1250,
+            )
+        )
+        winner = rng.randrange(2)
+        for team, civ in enumerate((5, 15)):
+            seats.append(
+                dict(
+                    game=mid,
+                    civ=f"redux:{civ}",
+                    profile_id=100_000 + 50 * team + player,
+                    team=team,
+                    won=team == winner,
+                )
             )
     c.execute(game.insert(), games)
     c.execute(seat.insert(), seats)

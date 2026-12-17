@@ -665,7 +665,7 @@ header nav a {
   }
 }
 @media (max-width: 480px) {
-  .jump a:last-child {
+  .jump a:last-child:not([href='#mastery'], [href='#synergies']) {
     display: none;
   }
   header nav {
