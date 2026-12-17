@@ -105,7 +105,7 @@ The first upgrade works from the previous checkout because its deploy script als
 
 ### Civilization mastery
 
-Revision `0004` backfills the private 1v1 experience snapshot and the default reports on the first `ops/deploy`. Bootstrap grants the web role access to grouped results. No separate command or scheduler is required. Allow space for the history sort, indexes, WAL and the previous snapshot during a refresh. Check the snapshot timestamp on Insights and open a civilization from the leaderboard. Narrow selections may have too few players to display.
+Revision `0004` creates the mastery tables. Revision `0005` backfills the private 1v1 experience snapshot and the default reports on the first `ops/deploy`. Bootstrap grants the web role access to grouped results. No separate command or scheduler is required. Allow space for the history sort, indexes, WAL and the previous snapshot during a refresh. Check the snapshot timestamp on Insights and open a civilization from the leaderboard. Narrow selections may have too few players to display.
 
 For rollback to `0003`, use the shutdown and rollback procedure below with `alembic downgrade 0003`. This drops the derived snapshots, reporting function and extended statistics view. The previous bootstrap recreates the view. It preserves all games and seats.
 

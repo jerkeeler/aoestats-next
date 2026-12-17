@@ -35,14 +35,14 @@ def test_history_before_filters_and_player_clustered_intervals(conn):
     assert run("select count(*) from mastery_pick").scalar_one() == 24
     selected = """select band,games,wins,players,margin from published.mastery(
         'franks',2,'2026-01-06','2026-01-11','arabia',1199,1200,false) order by band"""
-    assert run(selected).all() == [(2, 10, 5, 2, 98), (3, 2, 1, 2, 98)]
+    assert run(selected).all() == [(1, 12, 6, 2, 98)]
     assert not run(selected.replace("1199", "1200")).all()
     assert not run(selected.replace("arabia", "arena")).all()
     assert not run(selected.replace("franks", "mayans")).all()
     assert (
         run("""select band,games,players from published.mastery(
         null,null,null,null,null,null,null,true) order by band""").all()
-        == [(0, 2, 2), (1, 8, 2), (2, 10, 2), (3, 4, 2)]
+        == [(0, 2, 2), (1, 22, 2)]
     )
     for number in [None, 2]:
         default = run(
@@ -119,3 +119,29 @@ def test_exclude_unsupported_games_and_equal_starts(conn):
     assert run(
         "select prior from mastery_pick where profile_id=1 order by day"
     ).scalars().all() == [0, 0, 2, 3, 4, 5, 6]
+
+
+def test_upgrade_recounts_history_past_the_old_cap(conn):
+    run = conn.exec_driver_sql
+    run("insert into catalog values ('old','franks')")
+    run("""insert into game(id,mode,started,mirror,size,seconds)
+        select i::text,'random_map','2026-01-01 00:00+00'::timestamptz+i*interval '1 day',
+               false,2,600 from generate_series(0,52) i""")
+    run("""insert into seat(game,profile_id,civ,won)
+        select id,1,'old',true from game""")
+    refresh(conn, full=True)
+    config = migration_config(conn)
+    command.downgrade(config, "0004")
+    run("""insert into mastery_pick(civ,profile_id,day,won,prior)
+        select 'franks',1,started::date,true,least(id::int,10) from game""")
+    command.upgrade(config, "head")
+    assert (
+        run("""select band,games from mastery_summary
+        where patch is null order by band""").all()
+        == [(0, 1), (1, 20), (2, 30), (3, 2)]
+    )
+    assert (
+        run("""select band,games from published.mastery(
+        'franks',null,'2026-02-20',null,null,null,null,false) order by band""").all()
+        == [(2, 1), (3, 2)]
+    )

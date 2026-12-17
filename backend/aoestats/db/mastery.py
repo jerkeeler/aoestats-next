@@ -35,7 +35,7 @@ def rebuild(c):
             sa.func.ceil(g.elo),
             g.mirror,
             s.won,
-            sa.func.least(prior, 10),
+            sa.func.least(prior, 51),
         )
         .select_from(game.join(seat).join(catalog, catalog.c.id == s.civ))
         .where(
