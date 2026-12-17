@@ -15,16 +15,39 @@
   let bands = $derived(
     [...new Set(pairs.filter((row) => row.size === selected).map((row) => row.bucket))].sort((a, b) => a - b),
   );
-  let metric = $state<'rate' | 'teams' | 'synergy'>('teams');
+  const columns = [
+    ['name', 'Teammate'],
+    ['teams', 'Teams'],
+    ['rate', 'Together'],
+    ['baseline', 'Apart'],
+    ['synergy', 'Synergy'],
+  ] as const;
+  type Metric = (typeof columns)[number][0];
+  let metric = $state<Metric>('teams');
+  let ascending = $state(false);
+  function sort(key: Metric) {
+    ascending = metric === key ? !ascending : key === 'name';
+    metric = key;
+  }
   let sorted = $derived.by(() => {
     const { cells, names } = teamMatrix(teams, selected, bucket);
     const rows = names.flatMap((name) => {
       const cell = cells.get(detail + '/' + name);
       if (!cell || cell.n < minimum) return [];
-      const synergy = cell.baseline === undefined ? -Infinity : cell.rate - cell.baseline;
-      return [{ name, cell, teams: cell.n, rate: cell.rate, synergy }];
+      const synergy = cell.baseline === undefined ? undefined : cell.rate - cell.baseline;
+      return [{ name, cell, teams: cell.n, rate: cell.rate, baseline: cell.baseline, synergy }];
     });
-    return rows.sort((a, b) => b[metric] - a[metric] || b.teams - a.teams || a.name.localeCompare(b.name));
+    return rows.sort((a, b) => {
+      const left = a[metric],
+        right = b[metric];
+      // Keep missing baselines below measured values in either direction.
+      if ((left === undefined) !== (right === undefined)) return left === undefined ? 1 : -1;
+      const order =
+        metric === 'name'
+          ? displayName(a.name).localeCompare(displayName(b.name))
+          : Number(left) - Number(right);
+      return (ascending ? order : -order) || b.teams - a.teams || a.name.localeCompare(b.name);
+    });
   });
   let expanded = $state(false);
   let shown = $derived(expanded ? sorted : sorted.slice(0, previewSize));
@@ -63,40 +86,45 @@
         </select>
       </div>
     </div>
-    <table id="teammate-rows" aria-label="Teammates">
-      <thead>
-        <tr>
-          <th>Teammate</th>
-          <th><button onclick={() => (metric = 'teams')}>Teams{metric === 'teams' ? ' ↓' : ''}</button></th>
-          <th><button onclick={() => (metric = 'rate')}>Together{metric === 'rate' ? ' ↓' : ''}</button></th>
-          <th class="apart">Apart</th>
-          <th>
-            <button onclick={() => (metric = 'synergy')}>Synergy{metric === 'synergy' ? ' ↓' : ''}</button>
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        {#each shown as { name, cell, synergy }}
+    <div class="scroll">
+      <table id="teammate-rows" aria-label="Teammates">
+        <thead>
           <tr>
-            <td>
-              <a class="entity" href="/civs/{encodeURIComponent(name)}{query}">
-                <Crest {name} size={28} />{displayName(name)}
-              </a>
-            </td>
-            <td title="{cell.w}W · {cell.n - cell.w}L">
-              {cell.n.toLocaleString('en-US')}{cell.thin ? '*' : ''}
-            </td>
-            <td>{cell.rate.toFixed(1)}%</td>
-            <td class="apart">{cell.baseline === undefined ? '—' : cell.baseline.toFixed(1) + '%'}</td>
-            <td class:win={synergy > 0} class:loss={cell.baseline !== undefined && synergy < 0}>
-              {difference(cell)}
-            </td>
+            {#each columns as [key, title]}
+              <th aria-sort={metric === key ? (ascending ? 'ascending' : 'descending') : undefined}>
+                <button onclick={() => sort(key)}>
+                  {title}{metric === key ? (ascending ? ' ↑' : ' ↓') : ''}
+                </button>
+              </th>
+            {/each}
           </tr>
-        {:else}
-          <tr><td colspan="5">No teammates meet this minimum.</td></tr>
-        {/each}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {#each shown as { name, cell, synergy }}
+            <tr>
+              <td>
+                <a class="entity" href="/civs/{encodeURIComponent(name)}{query}">
+                  <Crest {name} size={28} />{displayName(name)}
+                </a>
+              </td>
+              <td title="{cell.w}W · {cell.n - cell.w}L">
+                {cell.n.toLocaleString('en-US')}{cell.thin ? '*' : ''}
+              </td>
+              <td>{cell.rate.toFixed(1)}%</td>
+              <td>{cell.baseline === undefined ? '—' : cell.baseline.toFixed(1) + '%'}</td>
+              <td
+                class:win={synergy !== undefined && synergy > 0}
+                class:loss={synergy !== undefined && synergy < 0}
+              >
+                {difference(cell)}
+              </td>
+            </tr>
+          {:else}
+            <tr><td colspan="5">No teammates meet this minimum.</td></tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
     {#if shown.some((r) => r.cell.thin)}<p class="note">
         * Fewer than 20 teams together or for either civ apart.
       </p>{/if}
@@ -107,6 +135,9 @@
 {/if}
 
 <style>
+  .scroll {
+    overflow-x: auto;
+  }
   .bar,
   .tools {
     display: flex;
@@ -140,13 +171,10 @@
       padding: 5px 3px;
       font-size: 11px;
     }
-    .apart {
-      display: none;
-    }
     .entity {
       font-size: 12px;
       gap: 3px;
-      overflow-wrap: anywhere;
+      white-space: nowrap;
     }
     .entity :global(:is(img, svg)) {
       width: 19px;

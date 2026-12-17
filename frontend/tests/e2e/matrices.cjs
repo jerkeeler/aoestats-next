@@ -116,6 +116,33 @@ const assert = require('node:assert/strict');
       assert.deepEqual(top, all.slice(0, 10));
       const franks = table.locator('tbody tr').filter({ hasText: 'Franks' });
       assert.equal(await franks.locator('td').last().innerText(), label.split(', ')[1]);
+      for (const [column, title] of ['Teammate', 'Teams', 'Together', 'Apart', 'Synergy'].entries()) {
+        const header = table.locator('th').nth(column);
+        const button = header.getByRole('button', { name: new RegExp('^' + title) });
+        for (const ascending of [column === 0, column !== 0]) {
+          await button.click();
+          assert.equal(await header.getAttribute('aria-sort'), ascending ? 'ascending' : 'descending');
+          const values = await table
+            .locator('tbody tr')
+            .evaluateAll(
+              (rows, index) =>
+                rows.map((row) =>
+                  index === 0
+                    ? row.querySelector('a').lastChild.textContent.trim()
+                    : row.cells[index].innerText.trim().replaceAll(',', ''),
+                ),
+              column,
+            );
+          const measured = values.filter((value) => value !== '—');
+          assert.deepEqual(values.slice(0, measured.length), measured);
+          const expected = [...measured].sort(
+            (a, b) =>
+              (ascending ? 1 : -1) * (column === 0 ? a.localeCompare(b) : parseFloat(a) - parseFloat(b)),
+          );
+          assert.deepEqual(measured, expected);
+        }
+      }
+      await table.getByRole('button', { name: 'Synergy' }).click();
       await toggle.click();
       assert.deepEqual(await teammates.allTextContents(), top);
       await p.getByLabel('Teammate Elo').selectOption('1');
