@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from aoestats.db import ranked
+from aoestats.db import mastery, ranked
 from aoestats.db.connection import engine
 
 aggregate = (Path(__file__).with_name("aggregate.sql")).read_text()
@@ -13,6 +13,8 @@ def refresh(c, full=False, *, affected=None):
     c.exec_driver_sql("select pg_advisory_xact_lock(491721)")
     if c.exec_driver_sql("select game_count from stats_state").scalar() is None:
         full = True
+    if full or affected:
+        c.exec_driver_sql("select pg_advisory_xact_lock(491726)")
     # A patch rollover changes only the previous and new release in the
     # usual case. Rebuild those groups, retaining all unrelated history.
     scope = ""
@@ -84,6 +86,7 @@ def refresh(c, full=False, *, affected=None):
     else:
         c.exec_driver_sql("delete from ranked_block" + scope, params)
         ranked.write_blocks(c, scope.removeprefix(" where ") or "true", params)
+        mastery.rebuild(c)
         if not scope:
             ranked.refresh_modes(c)
     if full and not scope:

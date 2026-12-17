@@ -5,6 +5,7 @@ import logging
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import insert
 
+from aoestats.db.mastery import rebuild
 from aoestats.db.models import patch
 from aoestats.db.summary import refresh
 
@@ -143,6 +144,8 @@ def reconcile(c, releases=(), *, backfill=False, override=None, infer=True):
     else:
         if backfill:
             refresh(c)
+        if published or (override and "published" in override):
+            rebuild(c)
         if changes or inferred or published:
             run("update stats_state set version=gen_random_uuid()")
     return {

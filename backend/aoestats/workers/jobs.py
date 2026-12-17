@@ -14,6 +14,7 @@ from redis.exceptions import RedisError
 
 from aoestats import patch_review
 from aoestats.db.connection import engine
+from aoestats.db.mastery import rebuild
 from aoestats.db.summary import refresh
 from aoestats.integrations.news import fetch_releases
 from aoestats.integrations.relic.client import BATCH, COMMUNITY_URL, lookup
@@ -70,6 +71,10 @@ app.conf.update(
             "task": "jobs.sweep",
             "schedule": crontab(minute="*/15"),
             "options": {"expires": 840},
+        },
+        "civilization-mastery": {
+            "task": "jobs.mastery",
+            "schedule": crontab(hour=4, minute=25),
         },
         "expire-monitor-rows": {
             "task": "jobs.cleanup",
@@ -210,6 +215,13 @@ def sweep():
         database(), int(os.getenv("PAGES_PER_LADDER", "1")), once=True
     )
     LOG.info("Ranked reconciliation complete: %s", counts)
+
+
+@app.task(name="jobs.mastery")
+def mastery():
+    with database().begin() as c:
+        c.exec_driver_sql("select pg_advisory_xact_lock_shared(491725)")
+        rebuild(c)
 
 
 @app.task(name="jobs.cleanup")

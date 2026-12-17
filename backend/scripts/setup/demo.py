@@ -23,6 +23,7 @@ def game_start(i, now):
 
 def seed(c):
     rng = Random(10)
+    profiles = Random(42)
     now = datetime.now(UTC)
     init(c)
     c.execute(
@@ -109,8 +110,15 @@ def seed(c):
         )
         winner = rng.randrange(2)
         for j, v in enumerate(civs):
+            # Mix single appearances and returning players without changing the game fixtures.
+            profile = (
+                1000 + 4 * i + j
+                if profiles.random() < 0.25
+                else 2 * profiles.randrange(40) + j + 1
+            )
             seats.append(
                 {
+                    "profile_id": profile if mode == "random_map" else None,
                     "game": games[-1]["id"],
                     "civ": "redux:" + str(v),
                     "team": j % 2,

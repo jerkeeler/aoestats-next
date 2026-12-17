@@ -61,11 +61,14 @@ for _ in $(seq 1 45); do
           const {rows:[r]}=await db.query("select current_user")
           if (r.current_user !== "aoestats_web") throw Error("privileged web login")
           for (const query of ["select * from public.inbox", "select profile_id from public.seat",
+                               "select * from public.mastery_pick",
                                "select * from public.live_match", "select * from public.users",
                                "select * from public.admin_session", "select * from public.patch_review"]) {
             try { await db.query(query); throw Error("unexpected permission") }
             catch (err) { if (err.code !== "42501") throw err }
           }
+          await db.query("select * from mastery(null,null,null,null,null,null,null,false)")
+          await db.query("select * from mastery_summary")
           await db.query("begin read write")
           try { await db.query("delete from public.news where false"); throw Error("unexpected write permission") }
           catch (err) { if (err.code !== "42501") throw err }

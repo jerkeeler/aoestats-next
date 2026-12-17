@@ -6,6 +6,7 @@ from datetime import UTC
 import httpx
 import sqlalchemy as sa
 
+from aoestats.db.mastery import rebuild
 from aoestats.db.summary import refresh
 from aoestats.integrations.discord import deliver
 from aoestats.integrations.relic.client import COMMUNITY_URL, lookup
@@ -109,7 +110,7 @@ def apply_edits(c):
         current = (
             c.exec_driver_sql(
                 f"""
-            select {START} as start,gamemod_id from patch where number=%s and xmin::text=%s for update
+            select {START} as start,gamemod_id,published from patch where number=%s and xmin::text=%s for update
         """,
                 (original, edit["revision"]),
             )
@@ -162,6 +163,8 @@ def apply_edits(c):
         if affected:
             refresh(c, affected=affected)
         else:
+            if current["published"] != edit["published"]:
+                rebuild(c)
             c.exec_driver_sql("update stats_state set version=gen_random_uuid()")
         c.exec_driver_sql(
             "delete from patch_edit where original_number=%s", (original,)
