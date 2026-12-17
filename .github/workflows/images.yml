@@ -74,6 +74,8 @@ jobs:
     timeout-minutes: 25
     steps:
       - *checkout
+      - name: Check local demo and live startup with simulated services
+        run: sh tests/live/develop.sh
       - name: Exercise the deploy command against a temporary origin
         run: sh tests/live/deploy.sh
       - &build

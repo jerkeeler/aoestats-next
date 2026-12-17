@@ -59,6 +59,8 @@ If you use a local proxy, set `AOE_DEV_HOST` in the ignored `frontend/.env.local
 
 After the first setup, `ops/develop` starts PostgreSQL, applies pending migrations to `aoe_demo` and starts the site. It listens on all interfaces for access over a private network such as Tailscale. Use it only on a network you trust. Extra arguments go to Vite. If you start Vite manually after pulling schema changes, run `(cd backend && uv run --frozen alembic upgrade head)` with the demo environment first.
 
+**Develop with real matches.** If you have the [local lobby setup](docs/LOCAL-LIVE.md), stop the demo server and run `ops/develop --live`. It starts the existing `aoestats-next-postgres-1` container and checks read access to `aoe_lobby` on port 55438 before starting Vite. It uses the read-only `aoestats_web` role and `WEB_DB_PASSWORD` from `private/tailnet/.env`. It skips migrations and leaves the collectors stopped if they were off. Put any Vite arguments after `--live`.
+
 ### Reading a report
 
 - The rankings page starts on the latest published patch. Insights compares up to five patches ending at the selected release. Select a crest to follow a civilization. A civilization needs at least 50 distinct games in a frame to appear.
