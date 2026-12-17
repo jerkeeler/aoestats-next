@@ -28,7 +28,8 @@ create or replace view published.patch with (security_barrier=true) as
 grant usage on schema published to aoestats_worker;
 grant execute on function published.mastery to aoestats_web, aoestats_worker;
 create or replace view published.mastery_summary with (security_barrier=true) as
-    select patch,name,band,games,wins,players,margin from public.mastery_summary
+    select patch,name,band,games,wins,players,margin,
+           gap_margin,classified,classified_players,specialists from public.mastery_summary
     where patch is null or patch in (select number from published.patch);
 grant select on published.mastery_summary to aoestats_web;
 create or replace view published.event with (security_barrier=true) as

@@ -14,6 +14,15 @@ from aoestats.db.models import (
 )
 
 
+def latest_patch(c):
+    return c.scalar(
+        sa.select(patch.c.number)
+        .where(patch.c.published)
+        .order_by(patch.c.released.desc().nulls_last(), patch.c.number.desc())
+        .limit(1)
+    )
+
+
 def rebuild(c):
     """Replace the snapshot atomically. Late games can move every later pick."""
     c.execute(sa.select(sa.func.pg_advisory_xact_lock(491726)))
@@ -25,6 +34,18 @@ def rebuild(c):
         )
         - 1
     )
+
+    # Subtract all ties at this start, including the current game.
+    def recent_count(*keys):
+        window = sa.func.count().over(
+            partition_by=keys,
+            order_by=sa.extract("epoch", g.started),
+            range_=(-90 * 86400, 0),
+        )
+        return window - sa.func.count().over(partition_by=(*keys, g.started))
+
+    recent = recent_count(s.profile_id)
+    same_civ = recent_count(s.profile_id, catalog.c.slug)
     observations = (
         sa.select(
             catalog.c.slug,
@@ -36,6 +57,7 @@ def rebuild(c):
             g.mirror,
             s.won,
             sa.func.least(prior, 51),
+            sa.case((recent >= 20, 2 * same_civ >= recent)),
         )
         .select_from(game.join(seat).join(catalog, catalog.c.id == s.civ))
         .where(
@@ -56,17 +78,11 @@ def rebuild(c):
     c.execute(mastery_pick.delete())
     c.execute(mastery_pick.insert().from_select(mastery_pick.c.keys(), observations))
     c.execute(mastery_summary.delete())
-    latest = c.scalar(
-        sa.select(patch.c.number)
-        .where(patch.c.published)
-        .order_by(patch.c.released.desc().nulls_last(), patch.c.number.desc())
-        .limit(1)
-    )
     # Use the same grouped query for the two high-traffic selections and custom filters.
-    for number in {None, latest}:
+    for number in {None, latest_patch(c)}:
         rows = sa.func.published.mastery(
             None, number, None, None, None, None, None, False
-        ).table_valued("name", "band", "games", "wins", "players", "margin")
+        ).table_valued(*mastery_summary.c.keys()[1:])
         c.execute(
             mastery_summary.insert().from_select(
                 mastery_summary.c.keys(),

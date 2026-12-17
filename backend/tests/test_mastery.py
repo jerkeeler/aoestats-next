@@ -46,7 +46,7 @@ def test_history_before_filters_and_player_clustered_intervals(conn):
     )
     for number in [None, 2]:
         default = run(
-            """select name,band,games,wins,players,margin from mastery_summary
+            """select name,band,games,wins,players,margin,gap_margin,classified,classified_players,specialists from mastery_summary
             where patch is not distinct from %s order by band""",
             (number,),
         ).all()
@@ -145,3 +145,47 @@ def test_upgrade_recounts_history_past_the_old_cap(conn):
         'franks',null,'2026-02-20',null,null,null,null,false) order by band""").all()
         == [(2, 1), (3, 2)]
     )
+
+
+def test_specialization_uses_only_prior_90_days_across_filters(conn):
+    run = conn.exec_driver_sql
+    run(
+        "insert into catalog values ('old','franks'),('new','franks'),('other','britons')"
+    )
+    run("insert into patch(number,published) values (1,true),(2,true)")
+    run("""insert into game(id,mode,patch,started,map,elo,mirror,size,seconds)
+        select i::text,'random_map',case when i<0 then 1 else 2 end,
+        '2026-04-01 00:00+00'::timestamptz +
+          (case when i=-21 then -91 when i=-20 then -90 else least(i,0) end)*interval '1 day',
+        case when i<0 then 'arena' else 'arabia' end,1200,i<0,2,600
+        from generate_series(-21,1) i""")
+    # At the boundary player 1 has 10/20, player 2 has 9/20 and player 3 only 19 games.
+    run("""insert into seat(game,profile_id,civ,won)
+        select id,p,case when patch=2 then 'new' when id::int<=-10-p then 'old' else 'other' end,p=1
+        from game cross join generate_series(1,3) p where not (p=3 and id='-20')""")
+    rebuild(conn)
+    assert (
+        run("""select profile_id,specialist from mastery_pick where patch=2
+                  group by 1,2 order by 1""").all()
+        == [(1, True), (2, False), (3, None)]
+    )
+    assert (
+        run("""select classified,classified_players,specialists from published.mastery(
+        'franks',2,null,null,'arabia',null,null,false)""").one() == (4, 2, 2)
+    )
+
+
+def test_gap_variance_counts_shared_players_once(conn):
+    run = conn.exec_driver_sql
+    run("""insert into mastery_pick(civ,profile_id,day,mirror,won,prior,specialist)
+        select 'franks',p,current_date,false,won,n,true from (values
+          (1,true,0),(2,false,0),(1,true,1),(2,false,1),(1,false,21),(3,true,21)
+        ) as v(p,won,n)""")
+    rows = run(
+        """select band,margin,gap_margin,classified,classified_players from
+        published.mastery(null,null,null,null,null,null,null,false) order by band"""
+    ).all()
+    assert rows[0] == (0, 98, None, 6, 3)
+    assert rows[1] == (1, 98, 0, 6, 3)
+    # Player residual differences are -0.5, 0.25 and 0.25. Apply the 3/2 correction.
+    assert rows[2] == (2, 98, 147, 6, 3)

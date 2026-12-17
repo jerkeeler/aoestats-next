@@ -34,16 +34,8 @@ def upgrade():
     )
     op.create_index("mastery_civ", "mastery_pick", ["civ"], if_not_exists=True)
     op.create_index("mastery_patch", "mastery_pick", ["patch"], if_not_exists=True)
-    op.add_column(
-        "stats_state",
-        sa.Column("mastery_at", sa.DateTime(timezone=True)),
-        if_not_exists=True,
-    )
 
 
 def downgrade():
-    op.execute("drop view if exists published.mastery_summary")
     op.drop_table("mastery_summary")
-    op.execute("drop view if exists published.stats_state")
-    op.drop_column("stats_state", "mastery_at")
     op.drop_table("mastery_pick")

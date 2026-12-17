@@ -121,3 +121,28 @@ def test_patch_edit_renumbers_and_reassigns(conn):
     publish(conn)
     assert run("select conflict from patch_edit").scalar()
     assert run("select description from patch where number=12345").scalar() == ""
+
+
+def test_date_edit_changes_latest_mastery_without_moving_games(conn):
+    from aoestats.db.summary import refresh
+
+    run = conn.exec_driver_sql
+    run("""insert into patch(number,released,published) values
+        (12345,'2026-01-01',true),(12346,'2026-02-01',true)""")
+    run("""insert into game(id,mode,started,patch,patch_locked,seconds,size,mirror)
+        select number::text,'random_map',released,number,true,600,2,false from patch""")
+    run(
+        "insert into seat(game,profile_id,civ,won) select id,1,'redux:15',true from game"
+    )
+    refresh(conn, full=True)
+    query = "select distinct patch from mastery_summary where patch is not null"
+    assert run(query).scalar_one() == 12346
+    run("insert into users(steam_id) values('76561198000000001')")
+    run(
+        """insert into patch_edit(original_number,revision,number,started_at,url,description,published,reviewed_by)
+        select number,xmin::text,number,'2026-03-01','','',true,(select id from users)
+        from patch where number=12345"""
+    )
+    publish(conn)
+    assert run(query).scalar_one() == 12345
+    assert run("select count(*) from game where patch::text=id").scalar_one() == 2
