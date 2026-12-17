@@ -29,6 +29,19 @@ On December 16, 2026, the development Mac ran three paired comparisons with Node
 
 Weekly Insights uses the median of three additional runs with the same fixture. The latest patch started with an empty Node cache. Loading all patches next fetched the remaining blocks. That first all-patch request varied from 358 to 508 ms with daily blocks and 358 to 437 ms previously. Later selections reused the loaded buffers except for the week with replaced IDs. The custom Elo median increased by 1.3 ms. The fixture exercises a single reader on a local database and cannot establish production tail latency.
 
+## Map and teammate comparisons
+
+The benchmark also generates 300,000 4v4 games on a separate ladder. It checks the Maps grid against the 2.19 million 1v1 games and exercises both the full teammate matrix and the smaller civilization profile. The development Mac recorded these warm medians in one run on December 16, 2026. Each team overview includes both opponent and teammate counts.
+
+| Report | Games scanned | Warm median |
+| --- | ---: | ---: |
+| Maps, all patches | 2,190,000 | 48.0 ms |
+| Team overview, latest patch | 30,000 | 14.6 ms |
+| Team overview, all patches | 300,000 | 105.9 ms |
+| Team Britons, all patches | 300,000 | 58.9 ms |
+
+These timings exclude Redis, SQL fallback, serialization and browser rendering. The [demo parity test](frontend/tests/date-reports.test.ts) compares both paths separately. The SQL fallback reads individual seats because the existing summaries do not retain map-by-civilization counts or same-side pairs.
+
 ## Local browser measurements
 
 On December 15, 2026, the development Mac served the public Docker build from the `aoe` database with about 2.2 million matches. The Tailscale route connected directly to Node, bypassing Caddy and its gzip compression. Chrome used the Mac's own Tailscale hostname, a fresh browser context per navigation and a 1440 × 900 viewport. These are individual observations with the normal Redis cache enabled. The first visit followed a web restart. Redis and PostgreSQL were left running.

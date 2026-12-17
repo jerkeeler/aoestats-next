@@ -8,6 +8,7 @@
   import GlobeIcon from '../../lib/GlobeIcon.svelte';
   import MapPicker from '../../lib/MapPicker.svelte';
   import MatchTicker from '../../lib/MatchTicker.svelte';
+  import Teammates from '../../lib/Teammates.svelte';
   import HeatMap from '../../lib/HeatMap.svelte';
   import Elo from '../../lib/Elo.svelte';
   import Duration from '../../lib/Duration.svelte';
@@ -235,6 +236,17 @@
         per selection, so a team game contributes several pairings. A dash means there are no pairings. Choose
         All civilizations to see the full matrix.
       </p>
+      <h2 id="synergy">How do team synergies work?</h2>
+      <p>
+        We count each distinct pair of civilizations once per team, even if two teammates pick the same civ.
+        We compare 2v2, 3v3 and 4v4 separately. For each civ we calculate its win rate on teams without the
+        other civ. We average those two rates to get the baseline. If either civ never played apart, we show a
+        dash.
+      </p>
+      <p>
+        A pair winning 54% together against a 51% baseline has +3 percentage points (pp) of synergy. Map
+        preferences, player skill and other teammates can also explain the difference.
+      </p>
       <h2 id="confidence">What does the 95% confidence interval mean?</h2>
       <p>
         In Win rate by Elo, the dot is the observed win rate. The line shows a range of plausible win rates. A
@@ -360,6 +372,14 @@
             </div>
           {/if}
         {/if}
+        {#if data.mapPicks.length}
+          <div class="jump">
+            <a href="#rankings">Map rankings</a><a href="#map-matrix">Civilizations by map ↓</a>
+          </div>
+        {/if}
+        {#if data.detail && data.teams.some((r) => r.name !== r.partner)}
+          <div class="jump"><a href="#history">History</a><a href="#synergies">Team synergies ↓</a></div>
+        {/if}
         {#if data.rows.patches}
           <PatchHistory
             calendar={f.range
@@ -416,6 +436,11 @@
       {:else if !data.matches}<p>No matches for this selection.</p>
       {:else if data.page !== 'insights'}
         {@const compact = data.page === 'overview' && !f.cuts.length}
+        {#if data.detail && data.teams.length}
+          {#key query + data.detail}
+            <Teammates teams={data.teams} detail={data.detail} {query} cuts={f.cuts} />
+          {/key}
+        {/if}
         <div id="rankings" class:grid={compact || !!data.detail}>
           {#each Object.entries(data.rows)
             .filter(([k]) => k !== 'patches' && k !== 'duration' && k !== 'rating' && (!home || k === 'civs'))
@@ -432,9 +457,13 @@
             />
           {/each}
         </div>
-        {#if home}
-          <HeatMap pairs={data.pairs} rows={data.rows.civs} {query} cuts={f.cuts} />
-        {/if}
+        {#key query}
+          {#if home}
+            <HeatMap pairs={data.pairs} teams={data.teams} rows={data.rows.civs} {query} cuts={f.cuts} />
+          {:else if data.mapPicks.length}
+            <HeatMap maps={data.mapPicks} rows={data.rows.maps} {query} cuts={f.cuts} />
+          {/if}
+        {/key}
         {#if data.series.length}
           <section class="panel">
             <div class="bar"><h2>Match results</h2></div>

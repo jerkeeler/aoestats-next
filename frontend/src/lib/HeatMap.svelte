@@ -1,39 +1,103 @@
 <script lang="ts">
   import { band, displayName } from './filters';
-  import { tick } from 'svelte';
-  import { byWinRate } from './ranked';
+  import { tick, untrack } from 'svelte';
+  import { goto } from '$app/navigation';
+  import { byWinRate, mapQuery } from './ranked';
   import type { Pair, Row } from './server/stats';
   import Crest from './Crest.svelte';
-  let { pairs, rows, query, cuts }: { pairs: Pair[]; rows: Row[]; query: string; cuts: number[] } = $props();
+  import {
+    mapMatrix,
+    opponentMatrix,
+    teamMatrix,
+    difference,
+    type Cell,
+    type MapPick,
+    type TeamRow,
+  } from './matrix';
+  import { interval } from './interval';
+  import { combine } from './highlights';
+
+  let {
+    pairs = [],
+    rows,
+    maps = [],
+    teams = [],
+    query,
+    cuts,
+  }: {
+    pairs?: Pair[];
+    rows: Row[];
+    maps?: MapPick[];
+    teams?: TeamRow[];
+    query: string;
+    cuts: number[];
+  } = $props();
   let limit = $state(0),
     detailed = $state(false),
     selected = $state(''),
     bucket = $state(-1);
-  let names = $derived(byWinRate(rows, bucket).map((r) => r.name));
+  let mapView = $derived(maps.length > 0);
+  let sizes = $derived([...new Set(teams.filter((r) => r.name !== r.partner).map((r) => r.size))].sort());
+  let teamView = $state(false);
+  let size = $state(0);
+  let metric = $state('rate');
+  let sortMap = $state('');
+  let allMaps = $state(false);
+  let bandOptions = $derived.by(() => {
+    const samples = teamView
+      ? teams.filter((r) => r.size === (size || sizes[0]) && r.name !== r.partner)
+      : rows;
+    return [...new Set(samples.map((r) => r.bucket))].sort((a, b) => a - b);
+  });
+  let mapNames = $derived(
+    mapView
+      ? combine(rows.filter((r) => bucket === -1 || r.bucket === bucket))
+          .sort((a, b) => b.games - a.games || a.name.localeCompare(b.name))
+          .map((r) => r.name)
+      : [],
+  );
+  let content = $derived.by(() => {
+    if (mapView) return mapMatrix(maps, bucket);
+    if (teamView) return teamMatrix(teams, size || sizes[0], bucket);
+    return { names: byWinRate(rows, bucket).map((r) => r.name), cells: opponentMatrix(pairs, bucket) };
+  });
+  let matrix = $derived(content.cells);
+  let names = $derived.by(() => {
+    if (!sortMap) return content.names;
+    const score = (name: string) => measure(matrix.get(name + '/' + sortMap)) ?? -Infinity;
+    return [...content.names].sort((a, b) => score(b) - score(a));
+  });
+  let delta = $derived(metric === 'delta');
+  let relation = $derived(mapView ? 'on' : teamView ? 'with' : 'vs');
+  let unit = $derived(mapView ? 'picks' : teamView ? 'teams' : 'pairings');
+  let title = $derived(mapView ? 'Civilizations by map' : teamView ? 'Team synergies' : 'Head-to-head');
+  function measure(cell?: Cell) {
+    if (!cell) return;
+    if (delta) return cell.baseline === undefined ? undefined : cell.rate - cell.baseline;
+    return metric === 'share' ? cell.share : cell.rate;
+  }
+  function format(value: number, digits = 1) {
+    if (delta) return (Number(value.toFixed(digits)) > 0 ? '+' : '') + value.toFixed(digits) + ' pp';
+    return value.toFixed(digits) + '%';
+  }
+  function civLink(name: string, map: string) {
+    const params = new URLSearchParams(query);
+    if (mapView) params.set('map', map);
+    return '/civs/' + encodeURIComponent(name) + '?' + params;
+  }
   let visible = $derived.by(() => {
     if (!limit) return names;
     // Keep a focused civ in the grid without moving it ahead of higher win rates.
     if (names.indexOf(selected) >= limit) return [...names.slice(0, limit - 1), selected];
     return names.slice(0, limit);
   });
-  let fitted = $derived(!limit && !detailed && visible.length > 10);
-  let matrix = $derived.by(() => {
-    const cells = new Map<string, { n: number; w: number }>();
-    for (const p of pairs) {
-      if (bucket !== -1 && bucket !== p.bucket) continue;
-      const k = p.name + '/' + p.opponent,
-        c = cells.get(k) ?? { n: 0, w: 0 };
-      c.n += p.pairs;
-      c.w += p.wins;
-      cells.set(k, c);
-    }
-    return cells;
-  });
-  let x = $state(1),
+  let columns = $derived(mapView ? (allMaps ? mapNames : mapNames.slice(0, 10)) : visible);
+  let fitted = $derived(!mapView && !limit && !detailed && visible.length > 10);
+  let x = $state(untrack(() => (!mapView && columns.length > 1 ? 1 : 0))),
     y = $state(0);
   let grid: HTMLDivElement;
   let a = $derived(visible[y]),
-    b = $derived(visible[x] ?? visible[0]);
+    b = $derived(columns[x] ?? columns[0]);
   let current = $derived(matrix.get(a + '/' + b));
   let tip = $state<{ left: number; top: number; above: boolean } | null>(null);
   let anchor: HTMLButtonElement | undefined;
@@ -47,7 +111,7 @@
     x = j;
     y = i;
     const rect = target.getBoundingClientRect();
-    const above = rect.top > 155;
+    const above = rect.top > (mapView || teamView ? 215 : 155);
     tip = {
       left: Math.max(8, Math.min(innerWidth - 272, rect.left + rect.width / 2 - 132)),
       top: above ? rect.top - 10 : rect.bottom + 10,
@@ -58,9 +122,16 @@
     hide();
     await tick();
     y = Math.max(0, visible.indexOf(selected));
-    x = y === 0 && visible.length > 1 ? 1 : 0;
+    x = mapView ? Math.max(0, columns.indexOf(sortMap)) : y === 0 && columns.length > 1 ? 1 : 0;
     grid.scrollTo(0, 0);
-    if (y && !fitted) grid.querySelector(`[data-pos="${y}-0"]`)?.scrollIntoView({ block: 'nearest' });
+    if ((y || sortMap) && !fitted)
+      grid.querySelector(`[data-pos="${y}-${x}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+  function switchView() {
+    teamView = !teamView;
+    metric = teamView ? 'delta' : 'rate';
+    bucket = -1;
+    reset();
   }
   function move(e: KeyboardEvent, i: number, j: number) {
     const d = (
@@ -86,21 +157,80 @@
     if (!grid.contains(e.target as Node)) hide();
   }}
 />
-<section class="panel heat" id="matchups">
+<section class="panel heat" id={mapView ? 'map-matrix' : 'matchups'}>
   <div class="bar">
     <div>
-      <h2>Head-to-head</h2>
-      <p>Row win rate against each opponent · Highest overall win rates first</p>
+      <h2>{title}</h2>
+      {#if mapView}
+        <p>
+          {metric === 'share'
+            ? 'Share of all picks on each map'
+            : delta
+              ? 'Win rate compared with this civ across selected maps'
+              : 'Win rate on each map'} · Select a map heading to sort
+        </p>
+      {:else if teamView}
+        <p>
+          Synergy compares win rate together with average win rate apart. <a href="/faq#synergy">
+            How it works ↗
+          </a>
+        </p>
+      {:else}
+        <p>Row win rate against each opponent · Highest overall win rates first</p>
+      {/if}
     </div>
     <div class="tools">
-      {#if cuts.length}<select aria-label="Matchup Elo" bind:value={bucket} onchange={reset}>
-          <option value={-1}>All Elo bands</option>{#each [...new Set(rows.map((r) => r.bucket))] as k}<option
-              value={k}
-            >
+      {#if sizes.length}
+        <button class="zoom" type="button" onclick={switchView}>
+          {teamView ? 'Head-to-head' : 'Team synergies'}
+        </button>
+      {/if}
+      {#if teamView}
+        <select
+          aria-label="Team size"
+          value={size || sizes[0]}
+          onchange={(e) => {
+            size = Number(e.currentTarget.value);
+            bucket = -1;
+            reset();
+          }}
+        >
+          {#each sizes as n}<option value={n}>{n}v{n}</option>{/each}
+        </select>
+      {/if}
+      {#if mapView || teamView}
+        <select aria-label="Heatmap statistic" bind:value={metric} onchange={reset}>
+          <option value="rate">Win rate</option>
+          {#if mapView}<option value="share">Pick rate</option>{/if}
+          <option value="delta">{mapView ? 'Win rate vs. overall' : 'Synergy'}</option>
+        </select>
+      {/if}
+      {#if mapNames.length > 10}
+        <button
+          type="button"
+          class="zoom"
+          onclick={() => {
+            allMaps = !allMaps;
+            sortMap = '';
+            reset();
+          }}
+        >
+          {allMaps ? 'Top 10 maps' : 'All maps'}
+        </button>
+      {/if}
+      {#if cuts.length}<select
+          aria-label="Matchup Elo"
+          bind:value={bucket}
+          onchange={() => {
+            sortMap = '';
+            reset();
+          }}
+        >
+          <option value={-1}> All Elo bands </option>{#each bandOptions as k}<option value={k}>
               {band(k, cuts)}
             </option>{/each}
         </select>{/if}
-      {#if !limit && visible.length > 10}
+      {#if !mapView && !limit && visible.length > 10}
         <button
           type="button"
           class="zoom"
@@ -119,37 +249,66 @@
           </option>{/each}
       </select>
       <select aria-label="Matrix size" bind:value={limit} onchange={reset}>
-        <option value={10}>Top 10 by win rate</option><option value={20}>Top 20 by win rate</option><option
-          value={0}
-        >
-          All civilizations
-        </option>
+        <option value={10}>{sortMap ? 'Top 10' : 'Top 10 by win rate'}</option><option value={20}>
+          {sortMap ? 'Top 20' : 'Top 20 by win rate'}
+        </option><option value={0}> All civilizations </option>
       </select>
     </div>
   </div>
   <div class="scale">
     {#if a && b}
       <div class="duel">
-        <a href="/civs/{encodeURIComponent(a)}{query}"><Crest name={a} size={24} />{displayName(a)}</a>
-        <small>vs</small>
-        <a href="/civs/{encodeURIComponent(b)}{query}"><Crest name={b} size={24} />{displayName(b)}</a>
-        {#if current}<strong>{((100 * current.w) / current.n).toFixed(1)}%</strong><small>
+        <a href={civLink(a, b)}><Crest name={a} size={24} />{displayName(a)}</a>
+        <small>{relation}</small>
+        <a href="/{mapView ? 'maps' : 'civs'}/{encodeURIComponent(b)}{mapView ? mapQuery(query) : query}">
+          <Crest name={b} kind={mapView ? 'maps' : 'civs'} size={24} />{displayName(b)}
+        </a>
+        {#if current}
+          {@const value = measure(current)}
+          <strong>{value === undefined ? '—' : format(value)}</strong><small>
             {current.w}W · {current.n - current.w}L
           </small>{:else}<small>No data</small>{/if}
       </div>
     {/if}
-    <small>25% <i></i> 75% · Faded below 20 pairings</small>
+    <small>
+      {delta ? '−10 pp' : metric === 'share' ? '0%' : '25%'} <i class:share={metric === 'share'}></i>
+      {delta ? '+10 pp' : metric === 'share' ? '10%' : '75%'} · Faded below 20 {unit}{teamView
+        ? ' together or apart'
+        : ''}
+    </small>
   </div>
-  <div class="matrix" onscroll={hide} class:fitted style:--count={visible.length} bind:this={grid}>
-    <table aria-label="Civilization head-to-head win rates">
+  <div
+    class="matrix"
+    class:maps={mapView}
+    onscroll={hide}
+    class:fitted
+    style:--count={visible.length}
+    bind:this={grid}
+  >
+    <table aria-label={mapView || teamView ? title : 'Civilization head-to-head win rates'}>
       <thead>
         <tr>
-          <th>{fitted ? visible.length + ' civs' : 'Playing as'}</th>{#each visible as n, j}<th
+          <th>{fitted ? visible.length + ' civs' : 'Playing as'}</th>{#each columns as n, j}<th
               class:lit={j === x}
             >
-              <a href="/civs/{encodeURIComponent(n)}{query}" aria-label={displayName(n)}>
-                <Crest name={n} />
-              </a>
+              {#if mapView}
+                <button
+                  type="button"
+                  class="map-sort"
+                  aria-label={displayName(n)}
+                  aria-pressed={sortMap === n}
+                  onclick={() => {
+                    sortMap = sortMap === n ? '' : n;
+                    reset();
+                  }}
+                >
+                  <Crest name={n} kind="maps" />{displayName(n)}{sortMap === n ? ' ↓' : ''}
+                </button>
+              {:else}
+                <a href="/civs/{encodeURIComponent(n)}{query}" aria-label={displayName(n)}>
+                  <Crest name={n} />
+                </a>
+              {/if}
             </th>{/each}
         </tr>
       </thead>
@@ -161,24 +320,41 @@
                 <Crest {name} size={28} /><span>{displayName(name)}</span>
               </a>
             </th>
-            {#each visible as opp, j}
+            {#each columns as opp, j}
               {@const cell = matrix.get(name + '/' + opp)}
-              {@const pct = cell ? (100 * cell.w) / cell.n : 50}
+              {@const value = measure(cell)}
+              {@const offset = (value ?? 0) - (metric === 'rate' ? 50 : 0)}
               <td>
                 <button
-                  tabindex={i === y && j === (visible.length === 1 ? 0 : x) ? 0 : -1}
+                  tabindex={i === y && j === x ? 0 : -1}
                   data-pos="{i}-{j}"
                   class:active={i === y && j === x}
-                  class:empty={!cell}
-                  class:faded={cell && cell.n < 20}
-                  style:--color={pct >= 50 ? 'var(--win)' : 'var(--loss)'}
-                  style:--amount={Math.min(1, Math.abs(pct - 50) / 25)}
-                  aria-label="{displayName(name)} vs {displayName(opp)}, {cell
-                    ? pct.toFixed(1) + '%, ' + cell.n + ' pairings'
+                  class:empty={value === undefined}
+                  class:faded={cell?.thin}
+                  style:--color={metric === 'share'
+                    ? 'var(--accent)'
+                    : offset >= 0
+                      ? 'var(--win)'
+                      : 'var(--loss)'}
+                  style:--amount={value === undefined
+                    ? 0
+                    : Math.min(1, Math.abs(offset) / (metric === 'rate' ? 25 : 10))}
+                  aria-label="{displayName(name)} {relation} {displayName(opp)}, {cell
+                    ? (value === undefined ? 'No baseline' : format(value)) + ', ' + cell.n + ' ' + unit
                     : 'no data'}"
                   onkeydown={(e) => move(e, i, j)}
                   aria-describedby={tip && i === y && j === x ? 'matchup-tooltip' : undefined}
-                  onclick={(e) => inspect(e.currentTarget, i, j)}
+                  onclick={(e) => {
+                    if (
+                      mapView &&
+                      cell &&
+                      (e.detail === 0 || (e instanceof PointerEvent && e.pointerType === 'mouse'))
+                    ) {
+                      goto(civLink(name, opp));
+                      return;
+                    }
+                    inspect(e.currentTarget, i, j);
+                  }}
                   onfocus={(e) => inspect(e.currentTarget, i, j)}
                   onblur={hide}
                   onmousemove={(e) => inspect(e.currentTarget, i, j)}
@@ -186,7 +362,10 @@
                     if (e.pointerType === 'mouse' && e.currentTarget === anchor) hide();
                   }}
                 >
-                  {#if !fitted}{#if cell}{pct.toFixed(0)}%{:else}<span>–</span>{/if}{/if}
+                  {#if !fitted}{#if value !== undefined}{format(
+                        value,
+                        metric === 'rate' ? 0 : 1,
+                      )}{:else}<span>–</span>{/if}{/if}
                 </button>
               </td>
             {/each}
@@ -206,19 +385,32 @@
     >
       <div class="side">
         <Crest name={a} size={25} />{displayName(a)}
-        {#if current}<strong>{((100 * current.w) / current.n).toFixed(1)}%</strong>{/if}
+        {#if current}<strong>{current.rate.toFixed(1)}%</strong>{/if}
       </div>
       <div class="side">
-        <Crest name={b} size={25} />{displayName(b)}
-        {#if current}<strong>{((100 * (current.n - current.w)) / current.n).toFixed(1)}%</strong>{/if}
+        {#if teamView || mapView}<small>{relation}</small>{/if}
+        <Crest name={b} kind={mapView ? 'maps' : 'civs'} size={25} />{displayName(b)}
+        {#if current && !mapView && !teamView}<strong>
+            {((100 * (current.n - current.w)) / current.n).toFixed(1)}%
+          </strong>{/if}
       </div>
       {#if current}
         <div class="split"><span style:width={(100 * current.w) / current.n + '%'}></span></div>
         <small>
           {current.w}W · {current.n - current.w}L
-          <span>{current.n.toLocaleString('en-US')} {current.n === 1 ? 'pairing' : 'pairings'}</span>
+          <span>{current.n.toLocaleString('en-US')} {current.n === 1 ? unit.slice(0, -1) : unit}</span>
         </small>
-      {:else}<small>No pairings for these filters</small>{/if}
+        {#if mapView}
+          {@const ci = interval(current.w, current.n)}
+          <small>Pick rate {current.share?.toFixed(1)}% <span>vs. overall {difference(current)}</span></small>
+          <small>Win rate 95% CI · {ci[0].toFixed(1)}–{ci[1].toFixed(1)}%</small>
+        {:else if teamView}
+          <small>
+            Apart {current.baseline === undefined ? '—' : current.baseline.toFixed(1) + '%'}
+            <span>{difference(current)}</span>
+          </small>
+        {/if}
+      {:else}<small>No {unit} for these filters</small>{/if}
     </div>
   {/if}
 </section>
@@ -273,6 +465,33 @@
     height: 8px;
     background: linear-gradient(90deg, var(--loss), var(--hm-neutral), var(--win));
     border-radius: 3px;
+  }
+  p a {
+    display: inline;
+    color: var(--accent);
+  }
+  .map-sort {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    width: 100%;
+    min-width: 85px;
+    max-width: 150px;
+    margin: auto;
+    padding: 6px;
+    font-size: 12px;
+    white-space: normal;
+    line-height: 1.2;
+  }
+  .map-sort[aria-pressed='true'] {
+    color: var(--accent);
+  }
+  i.share {
+    background: linear-gradient(90deg, var(--hm-neutral), var(--accent));
+  }
+  .matrix.maps {
+    scroll-padding-top: 90px;
   }
   .matrix {
     overflow: auto;
@@ -373,6 +592,7 @@
     }
     select {
       font-size: 12px;
+      min-width: 0;
       padding: 4px;
     }
     .duel {
