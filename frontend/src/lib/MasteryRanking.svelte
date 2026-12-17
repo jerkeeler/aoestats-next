@@ -12,13 +12,14 @@
     ['returning', priorGames[1] + ' WR'],
     ['regular', priorGames[2] + ' WR'],
     ['veteran', priorGames[3] + ' WR'],
-    ['gap', 'Gap'],
+    ['returningGap', '1–20 gap'],
+    ['regularGap', '21–50 gap'],
     ['share', '1–20 share'],
     ['games', '1–20 games'],
     ['players', '1–20 players'],
   ];
   const gap = (n: number) => (n >= 0.05 ? '+' : '') + (Math.abs(n) < 0.05 ? 0 : n).toFixed(1) + ' pp';
-  let metric = $state<Metric>('gap');
+  let metric = $state<Metric>('returningGap');
   let ascending = $state(false);
   let expanded = $state(false);
   let sorted = $derived(sortedComparisons(rows, metric, ascending));
@@ -160,8 +161,18 @@
       {/if}
       <div>
         <dt>1–20 vs. first</dt>
-        <dd class:positive={selected.gap > 0} class:negative={selected.gap < 0}>{gap(selected.gap)}</dd>
+        <dd class:positive={selected.returningGap > 0} class:negative={selected.returningGap < 0}>
+          {gap(selected.returningGap)}
+        </dd>
       </div>
+      {#if selected.regularGap !== null}
+        <div>
+          <dt>21–50 vs. first</dt>
+          <dd class:positive={selected.regularGap > 0} class:negative={selected.regularGap < 0}>
+            {gap(selected.regularGap)}
+          </dd>
+        </div>
+      {/if}
     </dl>
     <p>
       The 1–20 group includes {selected.players.toLocaleString('en-US')} players and accounts for
@@ -174,7 +185,10 @@
 </div>
 <div class="heading">
   <h3>Mastery leaderboard</h3>
-  <span>{rows.length} civilizations · Gap = 1–20 WR − First WR (pp) · A dash means too little data</span>
+  <span>
+    {rows.length} civilizations · Gaps compare each group with First WR in percentage points · A dash means too
+    little data
+  </span>
 </div>
 <div class="scroll">
   <table id="mastery-rows" aria-label="Mastery leaderboard">
@@ -204,13 +218,19 @@
           <td>{row.first.toFixed(1)}%</td>
           <td>{row.returning.toFixed(1)}%</td>
           {#each [row.regular, row.veteran] as rate}
-            <td>
-              {#if rate === null}<span class="missing" title="Insufficient data">
-                  —
-                </span>{:else}{rate.toFixed(1)}%{/if}
-            </td>
+            {#if rate === null}
+              <td class="missing" title="Insufficient data">—</td>
+            {:else}
+              <td>{rate.toFixed(1)}%</td>
+            {/if}
           {/each}
-          <td class:positive={row.gap > 0} class:negative={row.gap < 0}>{gap(row.gap)}</td>
+          {#each [row.returningGap, row.regularGap] as difference}
+            {#if difference === null}
+              <td class="missing" title="Insufficient data">—</td>
+            {:else}
+              <td class:positive={difference > 0} class:negative={difference < 0}>{gap(difference)}</td>
+            {/if}
+          {/each}
           <td>{row.share.toFixed(1)}%</td>
           <td>{row.games.toLocaleString('en-US')}</td>
           <td>{row.players.toLocaleString('en-US')}</td>

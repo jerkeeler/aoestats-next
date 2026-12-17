@@ -35,7 +35,7 @@ const assert = require('node:assert/strict');
         ['First WR', '1–20 WR', '21–50 WR', '50+ WR'],
       );
       assert.equal((await rows.first().locator('td').nth(4).innerText()).trim(), '—');
-      const sort = panel.getByRole('button', { name: /^Gap/ });
+      const sort = panel.getByRole('button', { name: /^1–20 gap/ });
       await sort.click();
       assert.equal(await panel.locator('th[aria-sort=ascending]').count(), 1);
       const toggle = panel.locator('.expand');
@@ -50,6 +50,12 @@ const assert = require('node:assert/strict');
       );
       await toggle.click();
       assert.equal(await rows.count(), 10);
+      const laterGap = panel.getByRole('button', { name: /^21–50 gap/ });
+      for (const direction of ['descending', 'ascending']) {
+        await laterGap.click();
+        assert.equal(await panel.locator('th').nth(6).getAttribute('aria-sort'), direction);
+        assert.equal((await rows.first().locator('td').nth(6).innerText()).trim(), '—');
+      }
       const britons = panel.locator('.mark[aria-label^="Britons,"]');
       if (width === 390) await britons.tap();
       else await britons.press('Enter');

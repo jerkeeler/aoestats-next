@@ -255,10 +255,10 @@
         for the first two groups. The chart fixes first-game win rate on the horizontal axis. Each crest shows
         1–20 win rate. A trail connects it to a diamond at the 21–50 win rate when that group qualifies. Only
         the table and civilization page show 50+ results. Select a civilization to isolate its trail. A dash
-        means the group has too few picks or players. The gap subtracts first-game win rate from the 1–20 win
-        rate. The 1–20 share is the percentage of that civilization’s picks in the 1–20 group. Players who win
-        may keep playing the civilization. The gap cannot tell you how much practice will improve your
-        results.
+        means the group has too few picks or players. Each gap subtracts first-game win rate from that group’s
+        win rate, in percentage points. The 1–20 share is the percentage of that civilization’s picks in the
+        1–20 group. Players who win may keep playing the civilization. The gap cannot tell you how much
+        practice will improve your results.
       </p>
       <h2 id="synergy">How do team synergies work?</h2>
       <p>

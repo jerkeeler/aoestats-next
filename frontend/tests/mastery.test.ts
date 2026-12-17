@@ -31,7 +31,8 @@ test('experience thresholds suppress sparse points without dropping their picks 
       returning: 55,
       regular: null,
       veteran: null,
-      gap: 10,
+      returningGap: 10,
+      regularGap: null,
       share: 40,
       games: 400,
       players: 50,
@@ -43,12 +44,17 @@ test('experience thresholds suppress sparse points without dropping their picks 
 test('later rates qualify independently and missing rates sort last in both directions', () => {
   const [top] = comparisons(curves(rows.map((row) => ({ ...row, games: 400, players: 50 }))));
   expect(top.regular).toBe(25);
+  expect(top.regularGap).toBe(2.5);
   expect(top.veteran).toBe(22.5);
   const [sparse] = comparisons(curves(rows));
-  const data = [{ ...sparse, name: 'aztecs' }, top, { ...top, name: 'franks', regular: 24, veteran: 23 }];
-  for (const key of ['regular', 'veteran'] as const) {
+  const data = [
+    { ...sparse, name: 'aztecs' },
+    top,
+    { ...top, name: 'franks', regular: 24, regularGap: 1.5, veteran: 23 },
+  ];
+  for (const key of ['regular', 'regularGap', 'veteran'] as const) {
     const sorted = (ascending: boolean) => sortedComparisons(data, key, ascending).map((r) => r.name);
-    const names = key === 'regular' ? ['franks', 'britons'] : ['britons', 'franks'];
+    const names = key === 'veteran' ? ['britons', 'franks'] : ['franks', 'britons'];
     expect(sorted(true)).toEqual([...names, 'aztecs']);
     expect(sorted(false)).toEqual([...names.reverse(), 'aztecs']);
   }
@@ -62,9 +68,13 @@ test('the Insights scale includes 21–50 trails and ignores 50+ rates', () => {
 
 test('sort before taking the top ten, break ties by name and keep the chart centered', () => {
   const [top] = comparisons(curves(rows));
-  const data = [{ ...top, name: 'mongols' }, top, { ...top, name: 'aztecs', gap: -1 }];
-  expect(sortedComparisons(data, 'gap', false).map((r) => r.name)).toEqual(['britons', 'mongols', 'aztecs']);
-  expect(sortedComparisons(data, 'gap', true)[0].gap).toBe(-1);
+  const data = [{ ...top, name: 'mongols' }, top, { ...top, name: 'aztecs', returningGap: -1 }];
+  expect(sortedComparisons(data, 'returningGap', false).map((r) => r.name)).toEqual([
+    'britons',
+    'mongols',
+    'aztecs',
+  ]);
+  expect(sortedComparisons(data, 'returningGap', true)[0].returningGap).toBe(-1);
   expect(sortedComparisons(data, 'name', true)[0].name).toBe('aztecs');
   expect(data[0].name).toBe('mongols');
   const scale = winScale([45, 55]);
