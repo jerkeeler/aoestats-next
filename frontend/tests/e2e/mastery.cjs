@@ -112,6 +112,7 @@ const assert = require('node:assert/strict');
         assert(left >= 0 && left < right && right <= width);
       }
       await bands.first().focus();
+      await page.mouse.move(0, 0);
       assert.match(await tooltip.innerText(), /^0 prior games/);
       await bands.first().press('Escape');
       assert.equal(await tooltip.count(), 0);

@@ -73,10 +73,16 @@
               style:width={100 / priorGames.length + '%'}
               aria-label={label + ' prior games, ' + point.rate.toFixed(1) + '% win rate'}
               aria-describedby={active === i ? 'mastery-tooltip' : undefined}
-              onmouseenter={() => (active = i)}
-              onmouseleave={() => (active = null)}
+              onpointerenter={(e) => {
+                if (e.pointerType !== 'touch') active = i;
+              }}
+              onpointerleave={(e) => {
+                if (e.pointerType !== 'touch' && active === i) active = null;
+              }}
               onfocus={() => (active = i)}
-              onblur={() => (active = null)}
+              onblur={() => {
+                if (active === i) active = null;
+              }}
               onclick={() => (active = i)}
               onkeydown={(e) => {
                 if (e.key === 'Escape') active = null;

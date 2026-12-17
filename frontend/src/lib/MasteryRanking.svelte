@@ -90,10 +90,16 @@
     class:positive={ci?.positive}
     class:negative={ci?.negative}
     aria-describedby={tip?.id === id ? 'gap-tip' : undefined}
-    onmouseenter={(e) => explain(e.currentTarget, id, text)}
-    onmouseleave={() => (tip = null)}
+    onpointerenter={(e) => {
+      if (e.pointerType !== 'touch') explain(e.currentTarget, id, text);
+    }}
+    onpointerleave={(e) => {
+      if (e.pointerType !== 'touch' && tip?.id === id) tip = null;
+    }}
     onfocus={(e) => explain(e.currentTarget, id, text)}
-    onblur={() => (tip = null)}
+    onblur={() => {
+      if (tip?.id === id) tip = null;
+    }}
     onclick={(e) => explain(e.currentTarget, id, text)}
   >
     {gap(value)}
