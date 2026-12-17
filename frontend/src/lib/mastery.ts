@@ -74,6 +74,14 @@ export function sortedComparisons(rows: Comparison[], metric: Metric, ascending:
   });
 }
 
+export function masteryScale(rows: Comparison[]) {
+  return winScale(
+    rows.flatMap(({ first, returning, regular }) =>
+      regular === null ? [first, returning] : [first, returning, regular],
+    ),
+  );
+}
+
 export function winScale(values: number[]) {
   const radius = Math.max(4, ...values.map((v) => Math.abs(v - 50)));
   const half = Math.min(50, Math.ceil(radius / 2) * 2);

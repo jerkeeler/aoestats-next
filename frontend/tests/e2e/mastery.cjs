@@ -62,6 +62,25 @@ const assert = require('node:assert/strict');
       assert.equal(await rows.count(), 4);
       assert.deepEqual(await rows.locator('td:first-child').allInnerTexts(), ['0', '1–20', '21–50', '50+']);
       assert.equal(await panel.locator('circle').count(), 2);
+      const bands = panel.locator('.band');
+      const tooltip = panel.getByRole('tooltip');
+      assert.equal(await bands.count(), 2);
+      for (const i of [0, 1]) {
+        const band = bands.nth(i);
+        if (width === 390) await band.tap();
+        else await band.hover();
+        const cell = rows.nth(i).locator('td').nth(1);
+        const rate = await cell.locator('strong').innerText();
+        const interval = await cell.locator('span').innerText();
+        const text = await tooltip.innerText();
+        assert(text.includes(rate) && text.includes('95% CI ' + interval.replace('–', '%–')));
+        const box = await tooltip.boundingBox();
+        assert(box.x >= 0 && box.x + box.width <= width);
+      }
+      await bands.first().focus();
+      assert.match(await tooltip.innerText(), /^0 prior games/);
+      await bands.first().press('Escape');
+      assert.equal(await tooltip.count(), 0);
       await fits();
       await go('/insights?patch=all&min=2200&map=arena#mastery');
       await panel.getByText(/Too few games/).waitFor();

@@ -3,7 +3,7 @@
   import TableExpansion, { previewSize } from './TableExpansion.svelte';
   import { displayName } from './filters';
   import { spreadCrests } from './insightSeries';
-  import { priorGames, sortedComparisons, winScale, type Comparison, type Metric } from './mastery';
+  import { masteryScale, priorGames, sortedComparisons, type Comparison, type Metric } from './mastery';
 
   let { rows, query }: { rows: Comparison[]; query: string } = $props();
   const columns: [Metric, string][] = [
@@ -30,13 +30,17 @@
   let selected = $derived(rows.find((r) => r.name === (choice || hover)) ?? sorted[0]);
   let width = $state(0),
     height = $state(0);
-  let scale = $derived(winScale(rows.flatMap((r) => [r.first, r.returning])));
+  let showTrails = $state(true);
+  let focused = $derived(choice || hover);
+  let hasTrails = $derived(rows.some((row) => row.regular !== null));
+  let scale = $derived(masteryScale(rows));
+  const y = (rate: number) => 100 - scale.position(rate);
   let locations = $derived(
     spreadCrests(
       names.map((row) => ({
         row,
         x: scale.position(row.first),
-        y: 100 - scale.position(row.returning),
+        y: y(row.returning),
       })),
       50,
       50,
@@ -54,10 +58,13 @@
 <div class="compare">
   <div class="chart">
     <div class="axis">
-      <span>1–20 win rate ↑</span>
+      <span>Win rate ↑</span>
+      {#if hasTrails}
+        <label class="check"><input type="checkbox" bind:checked={showTrails} />Show mastery trails</label>
+      {/if}
       <label class="check"><input type="checkbox" bind:checked={spread} />Spread mastery crests</label>
     </div>
-    <div class="plot" bind:clientWidth={width} bind:clientHeight={height}>
+    <div class="plot" class:focused={!!focused} bind:clientWidth={width} bind:clientHeight={height}>
       {#each scale.ticks as tick}
         <div class="horizontal" class:mid={tick === 50} style:bottom={scale.position(tick) + '%'}>
           <span>{tick}%</span>
@@ -68,11 +75,13 @@
       {/each}
       <svg aria-hidden="true" width="100%" height="100%">
         <line x1="0%" y1="100%" x2="100%" y2="0%" stroke="var(--control)" stroke-dasharray="5 4" />
+      </svg>
+      <svg class="anchors" aria-hidden="true" width="100%" height="100%">
         {#each locations as { x, y, cx, cy, row }}
-          {#if cx !== x || cy !== y}
+          {#if (cx !== x || cy !== y) && (!focused || focused === row.name)}
             <g class:highlight={row.name === selected.name}>
-              <line x1={x + '%'} x2={cx + '%'} y1={y + '%'} y2={cy + '%'} />
-              <circle cx={x + '%'} cy={y + '%'} r="2.2" />
+              <line stroke-dasharray="2 2" x1={x + '%'} x2={cx + '%'} y1={y + '%'} y2={cy + '%'} />
+              <circle cx={x + '%'} cy={y + '%'} r={focused ? 3.5 : 2.2} />
             </g>
           {/if}
         {/each}
@@ -99,9 +108,26 @@
           <Crest name={row.name} size={26} />
         </button>
       {/each}
+      {#if showTrails && hasTrails}
+        <svg class="trails" aria-hidden="true" width="100%" height="100%">
+          {#each locations as { row, x, y: start }}
+            {#if row.regular !== null && (!focused || focused === row.name)}
+              {@const end = y(row.regular) + '%'}
+              <line x1={x + '%'} x2={x + '%'} y1={start + '%'} y2={end} />
+              <rect x={x + '%'} y={end} width="9" height="9" />
+            {/if}
+          {/each}
+        </svg>
+      {/if}
     </div>
     <div class="xlabel">First game win rate →</div>
-    <div class="key">Dashed line = equal win rates · Dots mark exact values for offset crests</div>
+    <div class="key">
+      <span>1–20 crest · Dot marks exact rate</span>
+      {#if showTrails && hasTrails}
+        <span><b>◆</b> 21–50</span>
+      {/if}
+      <span>Dashed diagonal = equal win rates</span>
+    </div>
   </div>
   <aside>
     <div class="picker">
@@ -126,14 +152,20 @@
         <dt>1–20 prior games</dt>
         <dd>{selected.returning.toFixed(1)}%</dd>
       </div>
+      {#if selected.regular !== null}
+        <div>
+          <dt><b>◆</b> 21–50 prior games</dt>
+          <dd>{selected.regular.toFixed(1)}%</dd>
+        </div>
+      {/if}
       <div>
-        <dt>Win rate gap</dt>
+        <dt>1–20 vs. first</dt>
         <dd class:positive={selected.gap > 0} class:negative={selected.gap < 0}>{gap(selected.gap)}</dd>
       </div>
     </dl>
     <p>
       The 1–20 group includes {selected.players.toLocaleString('en-US')} players and accounts for
-      {selected.share.toFixed(1)}% of {displayName(selected.name)} picks. The two groups can include different players.
+      {selected.share.toFixed(1)}% of {displayName(selected.name)} picks. Groups can include different players.
     </p>
     <a href="/civs/{encodeURIComponent(selected.name)}{query}#mastery">
       {displayName(selected.name)} curve →
@@ -209,6 +241,9 @@
     flex-wrap: wrap;
     gap: 8px;
   }
+  .axis > span {
+    margin-right: auto;
+  }
   .axis label {
     flex: none;
     gap: 6px;
@@ -216,6 +251,10 @@
     height: auto;
   }
   .key {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 4px 14px;
     text-align: center;
     color: var(--muted);
     font-size: 12px;
@@ -271,6 +310,26 @@
     fill: var(--accent);
     stroke-width: 2;
   }
+  .focused .anchors,
+  .trails {
+    z-index: 2;
+  }
+  .trails,
+  b {
+    color: var(--accent);
+  }
+  .trails line {
+    stroke: currentColor;
+    stroke-width: 2;
+  }
+  .trails rect {
+    fill: currentColor;
+    stroke: var(--surface);
+    stroke-width: 1.5;
+    transform-box: fill-box;
+    transform-origin: center;
+    transform: translate(-50%, -50%) rotate(45deg);
+  }
   .mark {
     display: flex;
     transform: translate(-50%, -50%);
@@ -279,7 +338,7 @@
     padding: 0;
     transition: opacity 0.12s;
   }
-  .plot:has(.mark:hover, .mark:focus-visible) .mark:not(.active) {
+  .plot.focused .mark:not(.active) {
     opacity: 0.45;
   }
   .mark.active {
@@ -358,6 +417,15 @@
     }
     .chart {
       padding-inline: 12px;
+    }
+    .axis {
+      gap: 4px 10px;
+    }
+    .axis > span {
+      flex-basis: 100%;
+    }
+    .axis label {
+      min-height: 24px;
     }
     .mark :global(:is(img, svg)) {
       width: 21px;

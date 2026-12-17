@@ -2,6 +2,7 @@
   import { priorGames, winScale, type Curve } from './mastery';
   import { displayName } from './filters';
   let { curve }: { curve: Curve } = $props();
+  let active = $state<number | null>(null);
   let scale = $derived(winScale([curve.overall, ...curve.points.flatMap((p) => (p ? [p.low, p.high] : []))]));
   const x = (i: number) => ((i + 0.5) * 100) / priorGames.length + '%';
   const y = (v: number) => 100 - scale.position(v) + '%';
@@ -51,7 +52,7 @@
             <circle
               cx={x(i)}
               cy={y(point.rate)}
-              r="5"
+              r={active === i ? 7 : 5}
               fill="var(--accent)"
               stroke="var(--surface)"
               stroke-width="2"
@@ -61,7 +62,37 @@
         {/each}
       </svg>
       {#each priorGames as label, i}
+        {@const point = curve.points[i]}
         <span class="label" style:left={x(i)}>{label}</span>
+        {#if point}
+          <button
+            class="band"
+            class:active={active === i}
+            style:left={x(i)}
+            style:width={100 / priorGames.length + '%'}
+            aria-label={label + ' prior games, ' + point.rate.toFixed(1) + '% win rate'}
+            aria-describedby={active === i ? 'mastery-tooltip' : undefined}
+            onmouseenter={() => (active = i)}
+            onmouseleave={() => (active = null)}
+            onfocus={() => (active = i)}
+            onblur={() => (active = null)}
+            onclick={() => (active = i)}
+            onkeydown={(e) => {
+              if (e.key === 'Escape') active = null;
+            }}
+          ></button>
+          {#if active === i}
+            <div
+              id="mastery-tooltip"
+              role="tooltip"
+              class:below={point.rate >= 50}
+              style:left={'clamp(108px, ' + x(i) + ', 100% - 108px)'}
+            >
+              <strong>{label} prior games · {point.rate.toFixed(1)}% WR</strong>
+              <span>95% CI {point.low.toFixed(1)}%–{point.high.toFixed(1)}%</span>
+            </div>
+          {/if}
+        {/if}
       {/each}
     </div>
     <div class="caption">Previous observed games with {displayName(curve.name)}</div>
@@ -158,6 +189,41 @@
     top: 100%;
     transform: translateX(-50%);
     color: var(--ink-2);
+  }
+  .band {
+    position: absolute;
+    top: 0;
+    height: 100%;
+    transform: translateX(-50%);
+    border: 0;
+    background: transparent;
+    cursor: crosshair;
+  }
+  .band.active {
+    background: rgb(var(--c-accent) / 0.07);
+  }
+  [role='tooltip'] {
+    position: absolute;
+    top: 4px;
+    z-index: 1;
+    transform: translateX(-50%);
+    pointer-events: none;
+    padding: 9px 12px;
+    background: var(--surface-2);
+    border: 1px solid var(--axis);
+    border-radius: 6px;
+    box-shadow: var(--shadow-pop);
+    color: var(--ink-2);
+    font: 13px/1.5 'IBM Plex Sans';
+    white-space: nowrap;
+  }
+  [role='tooltip'].below {
+    top: auto;
+    bottom: 4px;
+  }
+  [role='tooltip'] strong {
+    display: block;
+    color: var(--ink);
   }
   .caption {
     text-align: center;

@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest';
 import pg from 'pg';
-import { comparisons, curves, sortedComparisons, winScale } from '../src/lib/mastery';
+import { comparisons, curves, masteryScale, sortedComparisons, winScale } from '../src/lib/mastery';
 import { filters } from '../src/lib/filters';
 import { masteryReport } from '../src/lib/server/mastery';
 
@@ -52,6 +52,12 @@ test('later rates qualify independently and missing rates sort last in both dire
     expect(sorted(true)).toEqual([...names, 'aztecs']);
     expect(sorted(false)).toEqual([...names.reverse(), 'aztecs']);
   }
+});
+
+test('the Insights scale includes 21–50 trails and ignores 50+ rates', () => {
+  const [row] = comparisons(curves(rows));
+  expect(masteryScale([{ ...row, veteran: 80 }]).ticks).toEqual(winScale([45, 55]).ticks);
+  expect(masteryScale([{ ...row, regular: 39, veteran: 80 }]).ticks).toEqual(winScale([45, 55, 39]).ticks);
 });
 
 test('sort before taking the top ten, break ties by name and keep the chart centered', () => {
