@@ -1,24 +1,54 @@
 #!/bin/sh
-# Start the demo PostgreSQL and the Vite dev server on all interfaces. Extra arguments go to Vite.
+# Start PostgreSQL and Vite. Use --live first to read the local lobby database.
 set -eu
 cd "$(dirname "$0")/.."
-if [ ! -f .env.demo-password ]; then
-  echo 'Missing .env.demo-password. Follow "Run locally" in README.md first.' >&2
-  exit 2
-fi
-password=$(cat .env.demo-password)
-unset COMPOSE_FILE COMPOSE_PROFILES COMPOSE_PROJECT_NAME
+
+start_live() {
+  PGPASSWORD=$(sed -n 's/^WEB_DB_PASSWORD=//p' private/tailnet/.env)
+  : "${PGPASSWORD:?Missing WEB_DB_PASSWORD in private/tailnet/.env}"
+  export PGPASSWORD
+  export DATABASE_URL='postgresql://aoestats_web@127.0.0.1:55438/aoe_lobby'
+
+  # Reuse the existing volume without creating or reconfiguring any services.
+  container=aoestats-next-postgres-1
+  docker start "$container" >/dev/null
+  docker exec -e PGPASSWORD "$container" sh -ec '
+    export PGHOST=127.0.0.1 PGUSER=aoestats_web PGDATABASE=aoe_lobby
+    for attempt in $(seq 1 30); do
+      if pg_isready -q; then
+        exec psql -X -w -c "select game_count from stats_state"
+      fi
+      sleep 1
+    done
+    echo "Timed out waiting for PostgreSQL" >&2
+    exit 1'
+}
+
 demo_compose() {
   PG_PORT=55439 POSTGRES_PASSWORD="$password" \
     docker compose --env-file /dev/null -p aoestats-demo -f compose.yaml "$@"
 }
-demo_compose up -d postgres
-demo_compose exec -T postgres sh -c 'until pg_isready -q -h 127.0.0.1 -U postgres; do sleep 1; done'
-if ! demo_compose exec -T postgres psql -U postgres -lqtA | cut -d'|' -f1 | grep -qx aoe_demo; then
-  echo 'Missing aoe_demo database. Create and seed it as described in README.md.' >&2
-  exit 2
+
+export REDIS_URL=''
+if [ "${1:-}" = --live ]; then
+  shift
+  start_live
+else
+  if [ ! -f .env.demo-password ]; then
+    echo 'Missing .env.demo-password. Follow "Run locally" in README.md first.' >&2
+    exit 2
+  fi
+  password=$(cat .env.demo-password)
+  unset COMPOSE_FILE COMPOSE_PROFILES COMPOSE_PROJECT_NAME
+  demo_compose up -d postgres
+  demo_compose exec -T postgres sh -c 'until pg_isready -q -h 127.0.0.1 -U postgres; do sleep 1; done'
+  if ! demo_compose exec -T postgres psql -U postgres -lqtA | cut -d'|' -f1 | grep -qx aoe_demo; then
+    echo 'Missing aoe_demo database. Create and seed it as described in README.md.' >&2
+    exit 2
+  fi
+  export DATABASE_URL="postgresql://postgres:$password@127.0.0.1:55439/aoe_demo"
+  (cd backend && uv run --frozen alembic upgrade head)
 fi
-export DATABASE_URL="postgresql://postgres:$password@127.0.0.1:55439/aoe_demo" REDIS_URL=''
-(cd backend && uv run --frozen alembic upgrade head)
+
 cd frontend
 exec npm run dev -- --host 0.0.0.0 --port 5274 --strictPort "$@"

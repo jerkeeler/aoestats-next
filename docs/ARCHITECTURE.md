@@ -78,6 +78,12 @@ All ladders share the same default chart bands. A December 2026 sample of publis
 - Insights hides civilizations with fewer than 50 distinct games. The cutoff applies separately to each frame after combining the selected Elo bands. Hidden points do not affect the axes, quadrant averages or trails. All eligible picks still count toward pick rate.
 - Both head-to-head axes use overall wins divided by picks for the selected filters and Elo band, highest first. Equal rates use alphabetical order. Each cell still measures the row civilization against that opponent.
 
+**Map and teammate comparisons use the same ranked filters.** The Maps grid counts individual picks and wins for each civilization on each map. Pick rate uses all picks on that map. The win rate difference uses the civilization's combined win rate across the filtered maps, including maps outside the ten visible columns. Combine counts before computing rates across Elo bands.
+
+Team ladders compare 2v2, 3v3 and 4v4 separately. [TeamCounts](../frontend/src/lib/server/teams.ts) counts each distinct civ and each unordered pair of different civs once per side, after resolving aliases. A side with two Britons and one Frank contributes one Britons–Franks observation. Both sides can contribute when filters allow mirrors. The diagonal stores individual totals for the baseline. A civilization profile retains all individual totals and only pairs involving that civilization.
+
+[Synergy](../frontend/src/lib/matrix.ts) subtracts the mean of A's win rate without B and B's win rate without A from their win rate together. Subtract the pair’s counts from each civ’s totals to exclude shared teams. Omit the difference when either denominator is zero. Flag samples below 20 teams together or for either civ apart. This descriptive measure cannot isolate the effect of choosing a teammate from map preferences, other teammates or differences in player skill.
+
 **Keep the fast and detailed queries equivalent.** Ranked summaries include games with more than one seat and durations from 300 to 10,800 seconds inclusive. Map share counts games, civilization share counts selections, and opponent comparisons pair seats on opposite teams. A team game contributes multiple pairs.
 
 - [elo_stats](../backend/aoestats/db/aggregate.sql) stores the ceiling of average Elo. Integer bounds use `low < elo <= high`, so a game at 1199.5 and one at 1200 both belong in the band ending at 1200. The original average remains on `game`.

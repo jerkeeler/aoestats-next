@@ -83,7 +83,7 @@ export async function rankedReport(version: string, selection: Selection) {
         : page === 'maps' && !detail
           ? [f.patch]
           : recent.slice(0, 2);
-  return cached(version, ['ranked-v2', selection], async () => {
+  return cached(version, ['ranked-v3', selection], async () => {
     const [blocks, catalog] = await Promise.all([
       sharedBlocks(f.mode, patches, version, f.range),
       db.query<{ id: string; slug: string }>('select id,slug from catalog'),

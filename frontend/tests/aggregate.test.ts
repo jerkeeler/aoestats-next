@@ -110,3 +110,26 @@ test('one week can combine patches, repeated picks and the 2000 boundary', () =>
     { games: 1, picks: 2 },
   ]);
 });
+
+test('map cells count picks by map and Elo, including repeated civs', () => {
+  const { mapPicks, matches } = query('', 'maps');
+  expect(matches).toBe(3);
+  expect(mapPicks).toHaveLength(9);
+  expect(mapPicks).toContainEqual({ name: 'britons', map: 'arabia', bucket: 1, picks: 2, wins: 2 });
+  expect(query('map=arena', 'maps').mapPicks).toHaveLength(6);
+  expect(query('', 'maps', 'arena').mapPicks).toEqual([]);
+});
+
+test('team counts deduplicate repeated civs and never pair opposing seats', () => {
+  const { teams } = query('mode=team_random_map');
+  expect(teams.filter((r) => r.bucket === 0)).toEqual([
+    { name: 'britons', partner: 'britons', bucket: 0, size: 2, teams: 1, wins: 1 },
+    { name: 'franks', partner: 'franks', bucket: 0, size: 2, teams: 1, wins: 0 },
+    { name: 'franks', partner: 'unknown-three', bucket: 0, size: 2, teams: 1, wins: 0 },
+    { name: 'unknown-three', partner: 'unknown-three', bucket: 0, size: 2, teams: 1, wins: 0 },
+  ]);
+  expect(query('mode=co_team_random_map', 'civs', 'britons').teams.every((r) => r.name === r.partner)).toBe(
+    true,
+  );
+  expect(query('').teams).toEqual([]);
+});

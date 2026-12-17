@@ -59,6 +59,8 @@ If you use a local proxy, set `AOE_DEV_HOST` in the ignored `frontend/.env.local
 
 After the first setup, `ops/develop` starts PostgreSQL, applies pending migrations to `aoe_demo` and starts the site. It listens on all interfaces for access over a private network such as Tailscale. Use it only on a network you trust. Extra arguments go to Vite. If you start Vite manually after pulling schema changes, run `(cd backend && uv run --frozen alembic upgrade head)` with the demo environment first.
 
+**Develop with real matches.** If you have the [local lobby setup](docs/LOCAL-LIVE.md), stop the demo server and run `ops/develop --live`. It starts the existing `aoestats-next-postgres-1` container and checks read access to `aoe_lobby` on port 55438 before starting Vite. It uses the read-only `aoestats_web` role and `WEB_DB_PASSWORD` from `private/tailnet/.env`. It skips migrations and leaves the collectors stopped if they were off. Put any Vite arguments after `--live`.
+
 ### Reading a report
 
 - The rankings page starts on the latest published patch. Insights compares up to five patches ending at the selected release. Select a crest to follow a civilization. A civilization needs at least 50 distinct games in a frame to appear.
@@ -67,6 +69,9 @@ After the first setup, `ops/develop` starts PostgreSQL, applies pending migratio
 - Try [monthly Britons rankings](http://127.0.0.1:5274/civs/britons?from=2025-02-01&to=2025-07-31&interval=month) in the demo or [watch the walkthrough](docs/time-ranges.mp4). Weeks start on the first date. Months, quarters and years follow the calendar. Only the selected days count. Rank changes compare the final two periods.
 - Elo uses the average rating before the match. A range of 1000–1300 includes games above 1000 and up to and including 1300. The win rate and pick rate charts share cutoffs at 1000, 1100, 1200, 1400 and 2000. Custom splits override them. Quick Elo keeps its own presets.
 - Map share counts games. Pick rate counts player selections. A team game contributes several pairs of opponents to the head-to-head table.
+- On [Maps](http://127.0.0.1:5274/maps?patch=all#map-matrix), sort by a map heading and switch between win rate, pick rate and the difference from each civilization’s overall win rate. Hover, tap or use the arrow keys to inspect a cell. The civilization link above the grid opens its results for that map.
+- On a [team ladder](http://127.0.0.1:5274/?mode=team_random_map&patch=all#matchups), switch from Head-to-head to Team synergies. Choose a team size to compare pairs, or open [a civilization](http://127.0.0.1:5274/civs/britons?mode=team_random_map&patch=all#synergies) to sort teammates and filter small samples.
+- Civilization rankings, map rankings and team synergies show the first 10 rows in the current sort order per Elo band. Use **Show all** to expand the table and **Show top 10** to return to the preview.
 - The homepage ticker counts all stored games across modes and patches. The rankings count games that meet the current filters and eligibility rules. The [stats API](http://127.0.0.1:5274/api/stats?min=1000&max=1300) accepts `mode`, `patch`, `map`, `mirrors`, `min`, `max` and `cuts`.
 - For a [date query](http://127.0.0.1:5274/api/stats?from=2025-01-01&to=2025-03-31&interval=week), replace `patch` with `from` and `to` (inclusive `YYYY-MM-DD`). Set `interval` to `week` (default), `month`, `quarter` or `year`. The API returns combined rows and the latest rank changes. It rejects mixed filters, invalid dates and selections over 520 periods with HTTP 400.
 
@@ -109,7 +114,7 @@ In another terminal, repeat the first [demo block](#run-locally) to set the envi
 
 ```sh
 (cd frontend && export CHROME_CHANNEL=chrome DEMO_URL=http://127.0.0.1:5274
- for suite in controls patch-history time-range map-matchup navigation ranked insights match-count public
+ for suite in controls patch-history time-range map-matchup matrices navigation ranked insights match-count public
  do node "tests/e2e/$suite.cjs" || exit 1
  done
  DATABASE_URL="${TEST_DATABASE_URL:?}" node tests/e2e/admin.cjs)
