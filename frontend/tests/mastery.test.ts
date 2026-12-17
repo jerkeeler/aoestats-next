@@ -1,0 +1,78 @@
+import { expect, test, vi } from 'vitest';
+import pg from 'pg';
+import { comparisons, curves, sortedComparisons, winScale } from '../src/lib/mastery';
+import { filters } from '../src/lib/filters';
+import { masteryReport } from '../src/lib/server/mastery';
+
+vi.mock('$app/env/private', () => ({ REDIS_URL: '' }));
+
+const rows = [
+  { name: 'britons', band: 3, games: 400, wins: 220, players: 50, margin: 5 },
+  { name: 'britons', band: 1, games: 199, wins: 90, players: 100, margin: 3 },
+  { name: 'britons', band: 0, games: 200, wins: 90, players: 200, margin: 6 },
+  { name: 'britons', band: 2, games: 201, wins: 100, players: 49, margin: 4 },
+  { name: 'franks', band: 0, games: 500, wins: 499, players: 500, margin: 1 },
+];
+
+test('experience thresholds suppress sparse points without dropping their picks from totals', () => {
+  const result = curves(rows);
+  expect(result[0].points).toEqual([
+    expect.objectContaining({ label: '0', rate: 45, low: 39, high: 51 }),
+    null,
+    null,
+    expect.objectContaining({ label: '10+', rate: 55 }),
+  ]);
+  expect(result[1].points[0]?.high).toBe(100);
+  expect(result[0].overall).toBe(50);
+  expect(comparisons(result)).toEqual([
+    { name: 'britons', first: 45, experienced: 55, gap: 10, share: 40, games: 400, players: 50 },
+  ]);
+  expect(comparisons(curves([]))).toEqual([]);
+});
+
+test('sort before taking the top ten, break ties by name and keep the chart centered', () => {
+  const [top] = comparisons(curves(rows));
+  const data = [{ ...top, name: 'mongols' }, top, { ...top, name: 'aztecs', gap: -1 }];
+  expect(sortedComparisons(data, 'gap', false).map((r) => r.name)).toEqual(['britons', 'mongols', 'aztecs']);
+  expect(sortedComparisons(data, 'gap', true)[0].gap).toBe(-1);
+  expect(sortedComparisons(data, 'name', true)[0].name).toBe('aztecs');
+  expect(data[0].name).toBe('mongols');
+  const scale = winScale([45, 55]);
+  expect(scale.ticks).toEqual([44, 47, 50, 53, 56]);
+  expect(scale.position(50)).toBe(50);
+  expect(scale.position(56)).toBe(90);
+});
+
+test.skipIf(!process.env.DEMO_DATABASE_URL)(
+  'daily defaults match the exact filtered query on seeded history',
+  async () => {
+    const db = new pg.Client({ connectionString: process.env.DEMO_DATABASE_URL });
+    await db.connect();
+    try {
+      expect((await db.query('select current_database() name')).rows[0].name).toMatch(/_demo$/);
+      for (const patch of ['all', '100009']) {
+        const get = (params: string, detail = '') =>
+          masteryReport(
+            db,
+            filters(new URLSearchParams('patch=' + patch + params)),
+            detail,
+            '100009',
+            'demo',
+          );
+        const fast = await get('', 'britons');
+        expect(fast).toHaveLength(1);
+        expect(await get('&min=0&max=3000', 'britons')).toEqual(fast);
+        expect(await get('&cuts=1200', 'britons')).toEqual(fast);
+        const filtered = await get('&map=arabia&mirrors=1&min=800&max=1500', 'britons');
+        expect(filtered[0].games).toBeLessThan(fast[0].games);
+      }
+      const f = filters(new URLSearchParams('from=2025-01-01&to=2025-01-31&interval=week'));
+      const jan = await masteryReport(db, f, 'britons', '100009', 'demo');
+      expect(jan).toEqual(
+        await masteryReport(db, filters(new URLSearchParams('patch=100001')), 'britons', '100009', 'demo'),
+      );
+    } finally {
+      await db.end();
+    }
+  },
+);

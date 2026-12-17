@@ -1,0 +1,213 @@
+<script lang="ts">
+  import { priorGames, winScale, type Curve } from './mastery';
+  import { displayName } from './filters';
+  let { curve }: { curve: Curve } = $props();
+  let scale = $derived(winScale([curve.overall, ...curve.points.flatMap((p) => (p ? [p.low, p.high] : []))]));
+  const x = (i: number) => ((i + 0.5) * 100) / priorGames.length + '%';
+  const y = (v: number) => 100 - scale.position(v) + '%';
+</script>
+
+<div class="curve">
+  <div class="chart">
+    <div class="legend">
+      <span>Win rate</span><span>95% interval</span><span>Overall {curve.overall.toFixed(1)}%</span>
+    </div>
+    <div class="plot">
+      {#each scale.ticks as tick}
+        <div class="rule" style:top={y(tick)}><span>{tick}%</span></div>
+      {/each}
+      <svg width="100%" height="100%" aria-hidden="true">
+        <line
+          x1="0"
+          x2="100%"
+          y1={y(curve.overall)}
+          y2={y(curve.overall)}
+          stroke="var(--tier)"
+          stroke-dasharray="5 4"
+        />
+        {#each curve.points as point, i}
+          {@const previous = curve.points[i - 1]}
+          {#if point}
+            {#if previous}
+              <line
+                x1={x(i - 1)}
+                x2={x(i)}
+                y1={y(previous.rate)}
+                y2={y(point.rate)}
+                stroke="var(--accent)"
+                stroke-width="2.5"
+              />
+            {/if}
+            <line
+              x1={x(i)}
+              x2={x(i)}
+              y1={y(point.low)}
+              y2={y(point.high)}
+              stroke="var(--accent)"
+              opacity="0.32"
+              stroke-linecap="round"
+              stroke-width="9"
+            />
+            <circle
+              cx={x(i)}
+              cy={y(point.rate)}
+              r="5"
+              fill="var(--accent)"
+              stroke="var(--surface)"
+              stroke-width="2"
+            />
+            <text x={x(i)} y={y(point.high)} dy="-12" text-anchor="middle">{point.rate.toFixed(1)}%</text>
+          {/if}
+        {/each}
+      </svg>
+      {#each priorGames as label, i}
+        <span class="label" style:left={x(i)}>{label}</span>
+      {/each}
+    </div>
+    <div class="caption">Previous observed games with {displayName(curve.name)}</div>
+  </div>
+  <table aria-label="Win rate by prior games">
+    <thead><tr><th>Prior games</th><th>Win rate</th><th>Games</th><th>Players</th></tr></thead>
+    <tbody>
+      {#each curve.points as point, i}
+        <tr>
+          <td>{priorGames[i]}</td>
+          {#if point}
+            <td>
+              <strong>{point.rate.toFixed(1)}%</strong><span>
+                {point.low.toFixed(1)}–{point.high.toFixed(1)}%
+              </span>
+            </td>
+            <td>{point.games.toLocaleString('en-US')}</td>
+            <td>{point.players.toLocaleString('en-US')}</td>
+          {:else}
+            <td colspan="3">Insufficient data</td>
+          {/if}
+        </tr>
+      {/each}
+    </tbody>
+  </table>
+</div>
+
+<style>
+  .curve {
+    display: grid;
+    grid-template-columns: 1.5fr minmax(410px, 1fr);
+    border-top: 1px solid var(--line);
+  }
+  .chart {
+    padding: 16px 18px 12px;
+    min-width: 0;
+  }
+  .legend {
+    display: flex;
+    gap: 6px 18px;
+    flex-wrap: wrap;
+    align-items: center;
+    font-size: 13px;
+    color: var(--ink-2);
+  }
+  .legend span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .legend span::before {
+    content: '';
+    width: 17px;
+    border-top: 3px solid var(--accent);
+  }
+  .legend span:nth-child(2)::before {
+    opacity: 0.4;
+    border-width: 8px;
+    border-radius: 3px;
+  }
+  .legend span:last-child::before {
+    border-top: 2px dashed var(--tier);
+  }
+  .plot {
+    height: 186px;
+    margin: 12px 0 30px 34px;
+    position: relative;
+    font: 12px 'IBM Plex Mono';
+    color: var(--muted);
+  }
+  .rule {
+    position: absolute;
+    width: 100%;
+    border-top: 1px solid var(--line);
+  }
+  .rule span {
+    position: absolute;
+    right: calc(100% + 7px);
+    transform: translateY(-50%);
+  }
+  svg {
+    position: relative;
+    overflow: visible;
+  }
+  text {
+    fill: var(--ink);
+    paint-order: stroke;
+    stroke: var(--surface);
+    stroke-width: 4px;
+    font-weight: 600;
+  }
+  .label {
+    position: absolute;
+    top: 100%;
+    transform: translateX(-50%);
+    color: var(--ink-2);
+  }
+  .caption {
+    text-align: center;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  table {
+    border-left: 1px solid var(--line);
+  }
+  th {
+    border-top: 0;
+  }
+  td strong {
+    color: var(--accent);
+    font-weight: 600;
+  }
+  td span {
+    display: block;
+    font-size: 11px;
+    color: var(--muted);
+  }
+  td[colspan] {
+    color: var(--muted);
+  }
+  @media (max-width: 870px) {
+    .curve {
+      grid-template-columns: 1fr;
+    }
+    table {
+      border-left: 0;
+    }
+  }
+  @media (max-width: 520px) {
+    .chart {
+      padding: 12px;
+    }
+    .legend {
+      gap: 6px 10px;
+      font-size: 11px;
+    }
+    .plot {
+      font-size: 11px;
+    }
+    td,
+    th {
+      padding: 7px 5px;
+      font-size: 11px;
+    }
+    td span {
+      font-size: 10px;
+    }
+  }
+</style>

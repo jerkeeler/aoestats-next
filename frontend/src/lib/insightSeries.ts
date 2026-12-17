@@ -79,13 +79,25 @@ export function placeCrests(
   width: number,
   height: number,
 ) {
-  const gap = width <= 440 ? 23 : current.points.length > 30 ? 27 : 34;
-  const splitX = scale.x(current.meanShare);
-  const splitY = scale.y(current.meanWin);
+  return spreadCrests(
+    current.points.map((row) => ({ row, x: scale.x(row.share), y: scale.y(row.rate) })),
+    scale.x(current.meanShare),
+    scale.y(current.meanWin),
+    width,
+    height,
+  );
+}
+
+export function spreadCrests<T>(
+  points: { row: T; x: number; y: number }[],
+  splitX: number,
+  splitY: number,
+  width: number,
+  height: number,
+) {
+  const gap = width <= 440 ? 23 : points.length > 30 ? 27 : 34;
   const placed: { x: number; y: number }[] = [];
-  return current.points.map((row) => {
-    const x = scale.x(row.share);
-    const y = scale.y(row.rate);
+  return points.map(({ row, x, y }) => {
     const accepts = (px: number, py: number) => {
       if (px < (gap * 50) / width || px > 100 - (gap * 50) / width || py < 11 || py > 89) return false;
       if (px >= splitX !== x >= splitX || py <= splitY !== y <= splitY) return false;

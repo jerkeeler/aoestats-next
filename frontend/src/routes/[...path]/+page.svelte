@@ -19,6 +19,7 @@
   import { periodLabel, periodTick } from '../../lib/time';
   import PatchHistory from '../../lib/PatchHistory.svelte';
   import Insights from '../../lib/Insights.svelte';
+  import Mastery from '../../lib/Mastery.svelte';
   import ActivityChart from '../../lib/ActivityChart.svelte';
   import Search from '../../lib/Search.svelte';
   import Presets from '../../lib/Presets.svelte';
@@ -236,6 +237,25 @@
         per selection, so a team game contributes several pairings. A dash means there are no pairings. Choose
         All civilizations to see the full matrix.
       </p>
+      <h2 id="mastery">What does civilization mastery measure?</h2>
+      <p>
+        We group ranked 1v1 Random Map picks by the number of earlier games we recorded for that player and
+        civilization. Zero means the first game we saw. We may have missed earlier games. We count eligible
+        mirrors and games on other maps, at other ratings and on previous public patches toward experience.
+        Filters only change which results we display. We combine Elo splits within the selected range.
+      </p>
+      <p>
+        We refresh daily and skip picks without a known player, civilization, result or start time. Each point
+        needs at least 200 picks from 50 players. The overall line includes all eligible picks in the
+        snapshot, even when we hide a point. A mirror can contribute two picks. We group results by player to
+        estimate the 95% intervals because players can appear repeatedly.
+      </p>
+      <p>
+        The leaderboard compares civilizations with enough data in both endpoint groups. The gap subtracts
+        first-game win rate from win rate with 10 or more prior games. The 10+ share is the percentage of that
+        civilization’s picks from the latter group. Players who win may keep playing the civilization. The gap
+        cannot tell you how much practice will improve your results.
+      </p>
       <h2 id="synergy">How do team synergies work?</h2>
       <p>
         We count each distinct pair of civilizations once per team, even if two teammates pick the same civ.
@@ -380,6 +400,13 @@
         {#if data.detail && data.teams.some((r) => r.name !== r.partner)}
           <div class="jump"><a href="#history">History</a><a href="#synergies">Team synergies ↓</a></div>
         {/if}
+        {#if data.mastery}
+          <div class="jump">
+            {#if data.detail}<a href="#history">History</a>{/if}
+            <a href="#mastery">Civilization mastery ↓</a>
+            {#if data.activity}<a href="#activity">Game activity ↓</a>{/if}
+          </div>
+        {/if}
         {#if data.rows.patches}
           <PatchHistory
             calendar={f.range
@@ -416,6 +443,11 @@
           cuts={f.cuts}
           {query}
         />{/if}
+      {#if data.mastery && data.matches}
+        {#key query + data.detail}
+          <Mastery {...data.mastery} detail={data.detail} {query} />
+        {/key}
+      {/if}
       {#if data.drafts.length}
         <section class="panel">
           <div class="bar"><h2>Draft results</h2></div>
@@ -476,7 +508,7 @@
       {/if}
     {/key}
     {#if data.activity}
-      <section class="activity" aria-label="Game activity">
+      <section class="activity" id="activity" aria-label="Game activity">
         <h2>Game activity</h2>
         <p>All modes · Page filters don’t apply · Start times in UTC · Today is incomplete</p>
         <div class="grid">
