@@ -1,17 +1,29 @@
-"""Deterministic local examples only."""
+"""Local examples for historical date filters and recent game activity."""
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from random import Random
 
 from aoestats.db.connection import engine
 from aoestats.db.models import draft, event, game, news, patch, seat
 from aoestats.db.schema import init
 
-db = engine()
-if not db.url.database.endswith("_demo"):
-    raise ValueError("Use a dedicated *_demo database")
-rng = Random(10)
-with db.begin() as c:
+MONTHS = 9
+
+
+def game_start(i, now):
+    index, month = divmod(i, MONTHS)
+    # Keep the historical examples for every month, including September.
+    if month == MONTHS - 1 and index >= 1000:
+        rng = Random(i)
+        hour = int(rng.triangular(0, 24, 18))
+        start = now.replace(hour=hour, minute=0, second=0, microsecond=0)
+        return start - timedelta(days=rng.randrange(int(start > now), 90))
+    return datetime(2025, month + 1, 1 + index % 28, tzinfo=UTC)
+
+
+def seed(c):
+    rng = Random(10)
+    now = datetime.now(UTC)
     init(c)
     c.execute(
         event.insert().values(
@@ -32,8 +44,7 @@ with db.begin() as c:
             },
         )
     )
-    months = 9
-    for i in range(1, months + 1):
+    for i in range(1, MONTHS + 1):
         c.execute(
             patch.insert().values(
                 number=100000 + i, released=date(2025, i, 1), published=True
@@ -52,7 +63,7 @@ with db.begin() as c:
     )
     games = []
     seats = []
-    ranked_games = months * 2000
+    ranked_games = MONTHS * 2000
     for i in range(ranked_games + 16):
         t = i >= ranked_games
         mode = "tournament" if t else "team_random_map" if i % 5 == 0 else "random_map"
@@ -82,14 +93,8 @@ with db.begin() as c:
             {
                 "id": "demo" + str(i),
                 "mode": mode,
-                "patch": 100001 + i % months,
-                "started": (
-                    None
-                    if t
-                    else datetime(
-                        2025, 1 + i % months, 1 + i // months % 28, tzinfo=UTC
-                    )
-                ),
+                "patch": 100001 + i % MONTHS,
+                "started": None if t else game_start(i, now),
                 "seconds": rng.randrange(400, 4800),
                 "map": m,
                 "elo": None if t else rng.randint(550, 2300),
@@ -120,3 +125,11 @@ with db.begin() as c:
     from aoestats.db.summary import refresh
 
     refresh(c, True)
+
+
+if __name__ == "__main__":
+    db = engine()
+    if not db.url.database.endswith("_demo"):
+        raise ValueError("Use a dedicated *_demo database")
+    with db.begin() as c:
+        seed(c)
