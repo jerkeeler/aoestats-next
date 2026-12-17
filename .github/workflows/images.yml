@@ -33,7 +33,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - *checkout
-      - name: Test migrations and backend against isolated PostgreSQL
+      - name: Test migrations, backend and mastery UI against isolated PostgreSQL
         working-directory: backend
         run: |
           set -euo pipefail
@@ -46,6 +46,21 @@ jobs:
           until docker exec db pg_isready -q -h 127.0.0.1 -U postgres -d aoe_test; do sleep 1; done
           export DATABASE_URL="postgresql://postgres:$POSTGRES_PASSWORD@127.0.0.1:5432/aoe_test"
           uv run --locked pytest -q
+
+          docker exec db createdb -U postgres aoe_demo
+          export DATABASE_URL="postgresql://postgres:$POSTGRES_PASSWORD@127.0.0.1:5432/aoe_demo"
+          uv run --locked python -m scripts.setup.demo
+          cd ../frontend
+          export DEMO_DATABASE_URL="$DATABASE_URL" REDIS_URL="" HOST=127.0.0.1 PORT=5274
+          export DEMO_URL="http://$HOST:$PORT" CHROME_CHANNEL=chrome
+          npm ci --ignore-scripts
+          npm test -- tests/mastery.test.ts
+          npm run build
+          ORIGIN="$DEMO_URL" node build/public &
+          web_pid=$!
+          trap 'kill "$web_pid" || true; docker stop db' EXIT
+          curl --silent --fail --retry 15 --retry-connrefused --retry-delay 1 -o /dev/null "$DEMO_URL/faq"
+          node tests/e2e/mastery.cjs
 
   secrets:
     runs-on: ubuntu-24.04

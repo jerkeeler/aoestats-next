@@ -16,8 +16,15 @@ def test_demo_dates_cover_history_and_recent_activity():
 def test_demo_seed_populates_activity(conn):
     seed(conn)
     run = conn.exec_driver_sql
-    assert run("select count(*),count(started) from game").one() == (18016, 18000)
+    assert run("select count(*),count(started) from game").one() == (21016, 21000)
     assert run("""select count(*) from mastery_summary
         where patch is null and band=1 and games>=200 and players>=50""").scalar() > 10
+    assert (
+        run(
+            """select count(*) from mastery_summary
+        where patch is null and name in ('britons','franks') and players>=50 and games>=200"""
+        ).scalar()
+        == 8
+    )
     assert run("""select sum(games),sum(ranked) from game_hour
         where day >= (now() at time zone 'UTC')::date - 89""").one() == (1000, 1000)

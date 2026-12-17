@@ -32,9 +32,13 @@ const assert = require('node:assert/strict');
       await spread.check();
       assert.deepEqual(
         (await panel.locator('thead th').allTextContents()).slice(1, 5).map((t) => t.trim()),
-        ['First WR', '1–20 WR', '21–50 WR', '50+ WR'],
+        ['First observed WR', '1–20 WR', '21–50 WR', '50+ WR'],
       );
-      assert.equal((await rows.first().locator('td').nth(4).innerText()).trim(), '—');
+      const trails = panel.getByLabel('Show mastery trails');
+      assert.equal(await panel.locator('.trails rect').count(), 2);
+      await trails.uncheck();
+      assert.equal(await panel.locator('.trails').count(), 0);
+      await trails.check();
       const sort = panel.getByRole('button', { name: /^1–20 gap/ });
       await sort.click();
       assert.equal(await panel.locator('th[aria-sort=ascending]').count(), 1);
@@ -54,8 +58,28 @@ const assert = require('node:assert/strict');
       for (const direction of ['descending', 'ascending']) {
         await laterGap.click();
         assert.equal(await panel.locator('th').nth(6).getAttribute('aria-sort'), direction);
-        assert.equal((await rows.first().locator('td').nth(6).innerText()).trim(), '—');
+        const values = await rows.locator('td:nth-child(7)').allInnerTexts();
+        assert.equal(values[2].trim(), '—');
+        const [a, b] = values.map(parseFloat);
+        assert(direction === 'ascending' ? a <= b : a >= b);
       }
+      const late = rows.first().locator('td:nth-child(7) button');
+      if (width === 390) await late.tap();
+      else await late.hover();
+      assert.match(await panel.getByRole('tooltip').innerText(), /95% CI .* pp to .* pp/);
+      assert.equal(
+        await late.evaluate((e) => e.classList.contains('positive') || e.classList.contains('negative')),
+        false,
+      );
+      await late.press('Escape');
+      assert.equal(await panel.getByRole('tooltip').count(), 0);
+      await panel.getByRole('button', { name: /^Specialist share/ }).click();
+      assert.match(await rows.first().locator('td').nth(7).innerText(), /% covered/);
+      const shares = await rows.locator('td:nth-child(8)').allInnerTexts();
+      assert(parseFloat(shares[0]) >= parseFloat(shares[1]) && parseFloat(shares[1]) > 0);
+      await panel.getByLabel('Mastery civilization').selectOption('franks');
+      assert.equal(await panel.locator('.trails rect').count(), 1);
+      assert.doesNotMatch(await panel.locator('.compare').innerText(), /50\+/);
       const britons = panel.locator('.mark[aria-label^="Britons,"]');
       if (width === 390) await britons.tap();
       else await britons.press('Enter');
@@ -67,11 +91,11 @@ const assert = require('node:assert/strict');
       assert(await page.locator('.jump a[href="#mastery"]').isVisible());
       assert.equal(await rows.count(), 4);
       assert.deepEqual(await rows.locator('td:first-child').allInnerTexts(), ['0', '1–20', '21–50', '50+']);
-      assert.equal(await panel.locator('circle').count(), 2);
+      assert.equal(await panel.locator('circle').count(), 4);
       const bands = panel.locator('.band');
       const tooltip = panel.getByRole('tooltip');
-      assert.equal(await bands.count(), 2);
-      for (const i of [0, 1]) {
+      assert.equal(await bands.count(), 4);
+      for (const i of [0, 1, 2, 3]) {
         const band = bands.nth(i);
         if (width === 390) await band.tap();
         else await band.hover();
@@ -88,10 +112,16 @@ const assert = require('node:assert/strict');
       await bands.first().press('Escape');
       assert.equal(await tooltip.count(), 0);
       await fits();
+      await go('/civs/aztecs?patch=all#mastery');
+      const sparse = rows.nth(2).locator('td');
+      assert.equal(await sparse.nth(1).innerText(), '—');
+      assert(Number(await sparse.nth(2).innerText()) > 0 && Number(await sparse.nth(3).innerText()) > 0);
       await go('/insights?patch=all&min=2200&map=arena#mastery');
       await panel.getByText(/Too few games/).waitFor();
       await go('/civs/britons?mode=team_random_map&patch=all');
       assert.equal(await panel.count(), 0);
+      await go('/faq#specialist');
+      assert(await page.getByRole('heading', { name: 'What makes a civilization specialist?' }).isVisible());
       assert.deepEqual(errors, []);
       await page.close();
     }

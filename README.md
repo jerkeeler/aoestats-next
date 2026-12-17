@@ -38,7 +38,7 @@ export REDIS_URL=''
 aoe_demo_compose up -d postgres
 ```
 
-**Create the databases and load sample data once per volume.** The [seed script](backend/scripts/setup/demo.py) generates 18,000 ranked matches across nine patches and a fictional tournament with 16 games. Backend tests use a separate, empty database.
+**Create the databases and load sample data once per volume.** The [seed script](backend/scripts/setup/demo.py) generates 21,000 ranked matches across nine patches and a fictional tournament with 16 games. Backend tests use a separate, empty database.
 
 ```sh
 aoe_demo_compose exec -T postgres sh -c 'until pg_isready -q -h 127.0.0.1 -U postgres; do sleep 1; done'

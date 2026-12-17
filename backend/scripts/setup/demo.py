@@ -130,6 +130,39 @@ def seed(c):
             )
     c.execute(game.insert(), games)
     c.execute(seat.insert(), seats)
+
+    games, seats = [], []
+    # Give each side 50 returning players with enough history for every mastery group.
+    for i in range(3000):
+        round_number, player = divmod(i, 50)
+        mid = f"practice{i}"
+        games.append(
+            dict(
+                id=mid,
+                mode="random_map",
+                seconds=1800,
+                size=2,
+                started=datetime(2025, 1, 1, tzinfo=UTC)
+                + timedelta(hours=round_number * 10),
+                patch=100001,
+                mirror=False,
+                map="arabia",
+                elo=1250,
+            )
+        )
+        winner = rng.randrange(2)
+        for team, civ in enumerate((5, 15)):
+            seats.append(
+                dict(
+                    game=mid,
+                    civ=f"redux:{civ}",
+                    profile_id=100_000 + 50 * team + player,
+                    team=team,
+                    won=team == winner,
+                )
+            )
+    c.execute(game.insert(), games)
+    c.execute(seat.insert(), seats)
     from aoestats.db.summary import refresh
 
     refresh(c, True)
