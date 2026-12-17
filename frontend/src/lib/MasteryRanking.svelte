@@ -3,22 +3,41 @@
   import TableExpansion, { previewSize } from './TableExpansion.svelte';
   import { displayName } from './filters';
   import { spreadCrests } from './insightSeries';
-  import { masteryScale, priorGames, sortedComparisons, type Comparison, type Metric } from './mastery';
+  import {
+    gapInterval,
+    masteryScale,
+    priorGames,
+    sortedComparisons,
+    type Comparison,
+    type Metric,
+  } from './mastery';
 
   let { rows, query }: { rows: Comparison[]; query: string } = $props();
   const columns: [Metric, string][] = [
     ['name', 'Civilization'],
-    ['first', 'First WR'],
+    ['first', 'First observed WR'],
     ['returning', priorGames[1] + ' WR'],
     ['regular', priorGames[2] + ' WR'],
     ['veteran', priorGames[3] + ' WR'],
     ['returningGap', '1–20 gap'],
     ['regularGap', '21–50 gap'],
+    ['specialistShare', 'Specialist share'],
     ['share', '1–20 share'],
     ['games', '1–20 games'],
     ['players', '1–20 players'],
   ];
   const gap = (n: number) => (n >= 0.05 ? '+' : '') + (Math.abs(n) < 0.05 ? 0 : n).toFixed(1) + ' pp';
+  let tip = $state<{ x: number; y: number; text: string; id: string } | null>(null);
+  function explain(target: HTMLButtonElement, id: string, text: string) {
+    const rect = target.getBoundingClientRect();
+    tip = {
+      x: Math.min(innerWidth - 122, Math.max(122, rect.left + rect.width / 2)),
+      y: rect.top > 64 ? rect.top - 48 : rect.bottom + 6,
+      id,
+      text,
+    };
+  }
+
   let metric = $state<Metric>('returningGap');
   let ascending = $state(false);
   let expanded = $state(false);
@@ -55,6 +74,34 @@
     metric = key;
   }
 </script>
+
+<svelte:window
+  onscroll={() => (tip = null)}
+  onresize={() => (tip = null)}
+  onkeydown={(e) => {
+    if (e.key === 'Escape') tip = null;
+  }}
+/>
+{#snippet gapValue(id: string, value: number, margin: number | null)}
+  {@const ci = gapInterval(value, margin)}
+  {@const text = ci ? '95% CI ' + gap(ci.low) + ' to ' + gap(ci.high) : 'Interval unavailable'}
+  <button
+    class="gap"
+    class:positive={ci?.positive}
+    class:negative={ci?.negative}
+    aria-describedby={tip?.id === id ? 'gap-tip' : undefined}
+    onmouseenter={(e) => explain(e.currentTarget, id, text)}
+    onmouseleave={() => (tip = null)}
+    onfocus={(e) => explain(e.currentTarget, id, text)}
+    onblur={() => (tip = null)}
+    onclick={(e) => explain(e.currentTarget, id, text)}
+  >
+    {gap(value)}
+  </button>
+{/snippet}
+{#if tip}
+  <div id="gap-tip" role="tooltip" style:left={tip.x + 'px'} style:top={tip.y + 'px'}>{tip.text}</div>
+{/if}
 
 <div class="compare">
   <div class="chart">
@@ -121,7 +168,7 @@
         </svg>
       {/if}
     </div>
-    <div class="xlabel">First game win rate →</div>
+    <div class="xlabel">First observed game win rate →</div>
     <div class="key">
       <span>1–20 crest · Dot marks exact rate</span>
       {#if showTrails && hasTrails}
@@ -146,7 +193,7 @@
     </div>
     <dl aria-live="polite">
       <div>
-        <dt>First game</dt>
+        <dt>First observed</dt>
         <dd>{selected.first.toFixed(1)}%</dd>
       </div>
       <div>
@@ -161,22 +208,23 @@
       {/if}
       <div>
         <dt>1–20 vs. first</dt>
-        <dd class:positive={selected.returningGap > 0} class:negative={selected.returningGap < 0}>
-          {gap(selected.returningGap)}
-        </dd>
+        <dd>{@render gapValue('early', selected.returningGap, selected.returningMargin)}</dd>
       </div>
       {#if selected.regularGap !== null}
         <div>
           <dt>21–50 vs. first</dt>
-          <dd class:positive={selected.regularGap > 0} class:negative={selected.regularGap < 0}>
-            {gap(selected.regularGap)}
-          </dd>
+          <dd>{@render gapValue('later', selected.regularGap, selected.regularMargin)}</dd>
         </div>
       {/if}
     </dl>
     <p>
-      The 1–20 group includes {selected.players.toLocaleString('en-US')} players and accounts for
-      {selected.share.toFixed(1)}% of {displayName(selected.name)} picks. Groups can include different players.
+      <a href="/faq#specialist">Specialist share</a>
+      {#if selected.specialistShare !== null}
+        <strong>{selected.specialistShare.toFixed(1)}%</strong>
+      {:else}
+        — insufficient history
+      {/if}
+      <br />We could classify {selected.coverage.toFixed(1)}% of {displayName(selected.name)} picks.
     </p>
     <a href="/civs/{encodeURIComponent(selected.name)}{query}#mastery">
       {displayName(selected.name)} curve →
@@ -186,11 +234,10 @@
 <div class="heading">
   <h3>Mastery leaderboard</h3>
   <span>
-    {rows.length} civilizations · Gaps compare each group with First WR in percentage points · A dash means too
-    little data
+    {rows.length} civilizations · Gaps vs. first observed WR · Hover or tap a gap for its 95% interval
   </span>
 </div>
-<div class="scroll">
+<div class="scroll" onscroll={() => (tip = null)}>
   <table id="mastery-rows" aria-label="Mastery leaderboard">
     <thead>
       <tr>
@@ -224,13 +271,23 @@
               <td>{rate.toFixed(1)}%</td>
             {/if}
           {/each}
-          {#each [row.returningGap, row.regularGap] as difference}
+          {#each [row.returningGap, row.regularGap] as difference, i}
             {#if difference === null}
               <td class="missing" title="Insufficient data">—</td>
             {:else}
-              <td class:positive={difference > 0} class:negative={difference < 0}>{gap(difference)}</td>
+              <td>
+                {@render gapValue(
+                  row.name + '-' + i,
+                  difference,
+                  i === 0 ? row.returningMargin : row.regularMargin,
+                )}
+              </td>
             {/if}
           {/each}
+          <td>
+            {row.specialistShare === null ? '—' : row.specialistShare.toFixed(1) + '%'}
+            <small>{row.coverage.toFixed(1)}% covered</small>
+          </td>
           <td>{row.share.toFixed(1)}%</td>
           <td>{row.games.toLocaleString('en-US')}</td>
           <td>{row.players.toLocaleString('en-US')}</td>
@@ -424,6 +481,34 @@
   }
   .chosen {
     background: rgb(var(--c-accent) / 0.07);
+  }
+  small {
+    display: block;
+    color: var(--muted);
+    font: 11px 'IBM Plex Sans';
+  }
+  .gap {
+    font: inherit;
+    color: inherit;
+    border: 0;
+    padding: 4px 0;
+    background: none;
+    text-decoration: underline dotted var(--muted);
+    text-underline-offset: 4px;
+    cursor: help;
+  }
+  #gap-tip {
+    position: fixed;
+    z-index: 20;
+    transform: translateX(-50%);
+    pointer-events: none;
+    padding: 10px;
+    font: 13px 'IBM Plex Sans';
+    white-space: nowrap;
+    background: var(--surface-2);
+    border: 1px solid var(--axis);
+    border-radius: 6px;
+    box-shadow: var(--shadow-pop);
   }
   .positive {
     color: var(--win);

@@ -4,9 +4,15 @@ Use this document to collect ideas for future releases. Move shipped behavior in
 
 ## Civilization mastery
 
-### Phase 4 — Track improvement for the same players
+### Phase 4A — Compare the same players and measure retention
 
-Do players climb the ladder as they learn a civilization? Compare the same players across experience groups and give each player equal weight. Show how many players continue and how their pregame Elo changes. Compare their results with other civilizations and account for opponent strength, map choice and patch changes. Check how much selective retention affects the conclusions before ranking civilizations.
+Do the gaps persist when the same players contribute to both groups? Let readers switch between all picks, all players with equal weight, and the same players with equal weight. For each comparison, show how many players contributed to both groups and a paired confidence interval for the average change.
+
+Show how often players return after a first observed win or loss. Give each cohort the same time to return. Distinguish players who switch civilizations from those we stop observing. Check how sensitive specialist share is to the history window and coverage before using it to compare player loyalty.
+
+### Phase 4B — Track Elo progression and adjust for opponent strength
+
+Do players climb the ladder as they learn a civilization? Follow changes in pregame Elo and compare each player’s results with their other civilizations. Account for opponent rating, overall experience, map choice, patch changes and selective retention. Check whether conclusions hold across patches and rating ranges before ranking civilizations by improvement.
 
 ### Phase 5 — Compare matchups by experience
 

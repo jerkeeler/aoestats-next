@@ -1,6 +1,13 @@
 import { expect, test, vi } from 'vitest';
 import pg from 'pg';
-import { comparisons, curves, masteryScale, sortedComparisons, winScale } from '../src/lib/mastery';
+import {
+  comparisons,
+  curves,
+  gapInterval,
+  masteryScale,
+  sortedComparisons,
+  winScale,
+} from '../src/lib/mastery';
 import { filters } from '../src/lib/filters';
 import { masteryReport } from '../src/lib/server/mastery';
 
@@ -12,7 +19,13 @@ const rows = [
   { name: 'britons', band: 0, games: 200, wins: 90, players: 200, margin: 6 },
   { name: 'britons', band: 2, games: 201, wins: 100, players: 49, margin: 4 },
   { name: 'franks', band: 0, games: 500, wins: 499, players: 500, margin: 1 },
-];
+].map((row) => ({
+  ...row,
+  gap_margin: row.band === 1 ? 12 : null,
+  classified: 400,
+  classified_players: 50,
+  specialists: 100,
+}));
 
 test('experience thresholds suppress sparse points without dropping their picks from totals', () => {
   const result = curves(rows);
@@ -33,12 +46,34 @@ test('experience thresholds suppress sparse points without dropping their picks 
       veteran: null,
       returningGap: 10,
       regularGap: null,
+      regularMargin: null,
+      returningMargin: 12,
+      coverage: 40,
+      specialistShare: 25,
       share: 40,
       games: 400,
       players: 50,
     },
   ]);
   expect(comparisons(curves([]))).toEqual([]);
+});
+
+test('report observed sample sizes even when a rate is sparse or absent', () => {
+  const [britons, franks] = curves(rows);
+  expect(britons.samples[2]).toEqual({ games: 201, players: 49 });
+  expect(franks.samples[3]).toEqual({ games: 0, players: 0 });
+  for (const counts of [{ classified: 199 }, { classified_players: 49 }]) {
+    expect(curves(rows.map((row) => ({ ...row, ...counts })))[0].specialistShare).toBeNull();
+  }
+  expect(curves(rows.map((row) => ({ ...row, specialists: 0 })))[0].specialistShare).toBe(0);
+});
+
+test('gap colors require the entire interval to lie on one side of zero', () => {
+  expect(gapInterval(2, null)).toBeNull();
+  expect(gapInterval(-2, 2)).toEqual({ low: -4, high: 0, positive: false, negative: false });
+  expect(gapInterval(1, 2)).toEqual({ low: -1, high: 3, positive: false, negative: false });
+  expect(gapInterval(3, 2)?.positive).toBe(true);
+  expect(gapInterval(-3, 2)?.negative).toBe(true);
 });
 
 test('later rates qualify independently and missing rates sort last in both directions', () => {

@@ -19,7 +19,8 @@ export async function masteryReport(
     f.max === null &&
     (patch === null || f.patch === latest);
   const sql = common
-    ? `select name,band,games,wins,players,margin from mastery_summary
+    ? `select name,band,games,wins,players,margin,gap_margin,classified,classified_players,specialists
+       from mastery_summary
        where patch is not distinct from $1::int and ($2::text is null or name=$2)`
     : 'select * from published.mastery($1,$2,$3,$4,$5,$6,$7,$8)';
   const args = common

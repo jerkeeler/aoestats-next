@@ -20,14 +20,18 @@
       <h2 id="mastery-heading">Civilization mastery</h2>
       <p>
         {detail
-          ? 'Win rate by previous games with ' + displayName(detail)
-          : 'Win rate by previous games with the same civilization'} ·
+          ? 'Win rate by previous observed games with ' + displayName(detail)
+          : 'Win rate by previous observed games with the same civilization'} ·
         <a href="/faq#mastery">How it works ↗</a>
       </p>
     </div>
     {#if detail}<a href="/insights{query}#mastery">Compare civilizations →</a>{/if}
   </div>
-  {#if detail && curve && curve.points.some(Boolean)}
+  <p class="explanation">
+    We may have missed earlier games. Each group can include different players, so the gaps can’t tell you how
+    much practice will improve your results.
+  </p>
+  {#if detail && curve}
     <MasteryCurve {curve} />
   {:else if !detail && rows.length}
     <MasteryRanking {rows} {query} />
@@ -59,6 +63,10 @@
     font-size: 14px;
     color: var(--ink-2);
     margin: 4px 0 0;
+  }
+  .explanation {
+    padding: 0 18px 14px;
+    margin: 0;
   }
   .note,
   .empty {

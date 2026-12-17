@@ -248,7 +248,9 @@
         We refresh daily and skip picks without a known player, civilization, result or start time. Each point
         needs at least 200 picks from 50 players. The overall line includes all eligible picks in the
         snapshot, even when we hide a point. A mirror can contribute two picks. We group results by player to
-        estimate the 95% intervals because players can appear repeatedly.
+        estimate the 95% intervals because players can appear repeatedly. For gaps we also account for players
+        in both groups. A neutral gap means its interval includes zero. A colored gap alone can’t establish
+        that practice caused the difference.
       </p>
       <p>
         We group picks by 0, 1–20, 21–50 and more than 50 prior games. The leaderboard requires enough data
@@ -259,6 +261,26 @@
         win rate, in percentage points. The 1–20 share is the percentage of that civilization’s picks in the
         1–20 group. Players who win may keep playing the civilization. The gap cannot tell you how much
         practice will improve your results.
+      </p>
+      <h2 id="specialist">What makes a civilization specialist?</h2>
+      <p>
+        Before each pick, we look back 90 days at the player’s ranked 1v1 Random Map games. We need at least
+        20 earlier eligible games across all civilizations. If the player used the chosen civilization in at
+        least 50% of them, we count this pick as a specialist pick. For example, 10 Britons games out of 20
+        qualify. Playing Britons 100 times out of 1,000 doesn’t. This measures how often a player chooses a
+        civilization. It says nothing about how good they are with it.
+      </p>
+      <p>
+        We include earlier mirrors and games on other maps, at other ratings and on other public patches. We
+        exclude the current game and any simultaneous starts. We can only count games we observed.
+      </p>
+      <p>
+        <strong>Specialist share</strong> is the percentage of a civilization’s classifiable picks in your
+        selection that came from specialists. Each pick counts once. We leave picks with too little history
+        out of both counts. <strong>Coverage</strong> tells you what fraction of all picks we could classify. For
+        example, if we could classify 400 of 1,000 picks and 100 qualified as specialist picks, coverage is 40%
+        and specialist share is 25%. We show the share once we can classify at least 200 picks from 50 distinct
+        players.
       </p>
       <h2 id="synergy">How do team synergies work?</h2>
       <p>

@@ -13,89 +13,93 @@
     <div class="legend">
       <span>Win rate</span><span>95% interval</span><span>Overall {curve.overall.toFixed(1)}%</span>
     </div>
-    <div class="plot">
-      {#each scale.ticks as tick}
-        <div class="rule" style:top={y(tick)}><span>{tick}%</span></div>
-      {/each}
-      <svg width="100%" height="100%" aria-hidden="true">
-        <line
-          x1="0"
-          x2="100%"
-          y1={y(curve.overall)}
-          y2={y(curve.overall)}
-          stroke="var(--tier)"
-          stroke-dasharray="5 4"
-        />
-        {#each curve.points as point, i}
-          {@const previous = curve.points[i - 1]}
-          {#if point}
-            {#if previous}
+    {#if curve.points.some(Boolean)}
+      <div class="plot">
+        {#each scale.ticks as tick}
+          <div class="rule" style:top={y(tick)}><span>{tick}%</span></div>
+        {/each}
+        <svg width="100%" height="100%" aria-hidden="true">
+          <line
+            x1="0"
+            x2="100%"
+            y1={y(curve.overall)}
+            y2={y(curve.overall)}
+            stroke="var(--tier)"
+            stroke-dasharray="5 4"
+          />
+          {#each curve.points as point, i}
+            {@const previous = curve.points[i - 1]}
+            {#if point}
+              {#if previous}
+                <line
+                  x1={x(i - 1)}
+                  x2={x(i)}
+                  y1={y(previous.rate)}
+                  y2={y(point.rate)}
+                  stroke="var(--accent)"
+                  stroke-width="2.5"
+                />
+              {/if}
               <line
-                x1={x(i - 1)}
+                x1={x(i)}
                 x2={x(i)}
-                y1={y(previous.rate)}
-                y2={y(point.rate)}
+                y1={y(point.low)}
+                y2={y(point.high)}
                 stroke="var(--accent)"
-                stroke-width="2.5"
+                opacity="0.32"
+                stroke-linecap="round"
+                stroke-width="9"
               />
+              <circle
+                cx={x(i)}
+                cy={y(point.rate)}
+                r={active === i ? 7 : 5}
+                fill="var(--accent)"
+                stroke="var(--surface)"
+                stroke-width="2"
+              />
+              <text x={x(i)} y={y(point.high)} dy="-12" text-anchor="middle">{point.rate.toFixed(1)}%</text>
             {/if}
-            <line
-              x1={x(i)}
-              x2={x(i)}
-              y1={y(point.low)}
-              y2={y(point.high)}
-              stroke="var(--accent)"
-              opacity="0.32"
-              stroke-linecap="round"
-              stroke-width="9"
-            />
-            <circle
-              cx={x(i)}
-              cy={y(point.rate)}
-              r={active === i ? 7 : 5}
-              fill="var(--accent)"
-              stroke="var(--surface)"
-              stroke-width="2"
-            />
-            <text x={x(i)} y={y(point.high)} dy="-12" text-anchor="middle">{point.rate.toFixed(1)}%</text>
+          {/each}
+        </svg>
+        {#each priorGames as label, i}
+          {@const point = curve.points[i]}
+          <span class="label" style:left={x(i)}>{label}</span>
+          {#if point}
+            <button
+              class="band"
+              class:active={active === i}
+              style:left={x(i)}
+              style:width={100 / priorGames.length + '%'}
+              aria-label={label + ' prior games, ' + point.rate.toFixed(1) + '% win rate'}
+              aria-describedby={active === i ? 'mastery-tooltip' : undefined}
+              onmouseenter={() => (active = i)}
+              onmouseleave={() => (active = null)}
+              onfocus={() => (active = i)}
+              onblur={() => (active = null)}
+              onclick={() => (active = i)}
+              onkeydown={(e) => {
+                if (e.key === 'Escape') active = null;
+              }}
+            ></button>
+            {#if active === i}
+              <div
+                id="mastery-tooltip"
+                role="tooltip"
+                class:below={point.rate >= 50}
+                style:left={'clamp(108px, ' + x(i) + ', 100% - 108px)'}
+              >
+                <strong>{label} prior games · {point.rate.toFixed(1)}% WR</strong>
+                <span>95% CI {point.low.toFixed(1)}%–{point.high.toFixed(1)}%</span>
+              </div>
+            {/if}
           {/if}
         {/each}
-      </svg>
-      {#each priorGames as label, i}
-        {@const point = curve.points[i]}
-        <span class="label" style:left={x(i)}>{label}</span>
-        {#if point}
-          <button
-            class="band"
-            class:active={active === i}
-            style:left={x(i)}
-            style:width={100 / priorGames.length + '%'}
-            aria-label={label + ' prior games, ' + point.rate.toFixed(1) + '% win rate'}
-            aria-describedby={active === i ? 'mastery-tooltip' : undefined}
-            onmouseenter={() => (active = i)}
-            onmouseleave={() => (active = null)}
-            onfocus={() => (active = i)}
-            onblur={() => (active = null)}
-            onclick={() => (active = i)}
-            onkeydown={(e) => {
-              if (e.key === 'Escape') active = null;
-            }}
-          ></button>
-          {#if active === i}
-            <div
-              id="mastery-tooltip"
-              role="tooltip"
-              class:below={point.rate >= 50}
-              style:left={'clamp(108px, ' + x(i) + ', 100% - 108px)'}
-            >
-              <strong>{label} prior games · {point.rate.toFixed(1)}% WR</strong>
-              <span>95% CI {point.low.toFixed(1)}%–{point.high.toFixed(1)}%</span>
-            </div>
-          {/if}
-        {/if}
-      {/each}
-    </div>
-    <div class="caption">Previous observed games with {displayName(curve.name)}</div>
+      </div>
+      <div class="caption">Previous observed games with {displayName(curve.name)}</div>
+    {:else}
+      <p>Too few games or players to show a win rate for any group.</p>
+    {/if}
   </div>
   <table aria-label="Win rate by prior games">
     <thead><tr><th>Prior games</th><th>Win rate</th><th>Games</th><th>Players</th></tr></thead>
@@ -109,11 +113,11 @@
                 {point.low.toFixed(1)}–{point.high.toFixed(1)}%
               </span>
             </td>
-            <td>{point.games.toLocaleString('en-US')}</td>
-            <td>{point.players.toLocaleString('en-US')}</td>
           {:else}
-            <td colspan="3">Insufficient data</td>
+            <td class="missing" title="Insufficient data">—</td>
           {/if}
+          <td>{curve.samples[i].games.toLocaleString('en-US')}</td>
+          <td>{curve.samples[i].players.toLocaleString('en-US')}</td>
         </tr>
       {/each}
     </tbody>
@@ -245,7 +249,7 @@
     font-size: 11px;
     color: var(--muted);
   }
-  td[colspan] {
+  .missing {
     color: var(--muted);
   }
   @media (max-width: 870px) {
