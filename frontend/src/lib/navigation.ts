@@ -1,4 +1,5 @@
 import { label, type filters } from './filters';
+import { defaultDays } from './time';
 export const origin = 'https://aoestats.io';
 type Selection = ReturnType<typeof filters>;
 export const brackets = [
@@ -15,7 +16,9 @@ export function modeTitle(mode: string) {
 export function rankedQuery(f: Selection, map = f.map) {
   const q = new URLSearchParams();
   if (f.mode !== 'random_map') q.set('mode', f.mode);
-  if (f.range) {
+  if (f.rolling) {
+    // Leave the default dates out so shared links keep following today.
+  } else if (f.range) {
     for (const [key, value] of Object.entries(f.range)) q.set(key, value);
   } else if (f.patch) q.set('patch', f.patch);
   if (f.min !== null) q.set('min', String(f.min));
@@ -31,11 +34,13 @@ export function patchLabel(number: string | number, description?: string | null)
 export function selectionTitle(f: Selection, description?: string) {
   return [
     modeTitle(f.mode),
-    f.range
-      ? f.range.from + ' – ' + f.range.to + ' UTC'
-      : f.patch === 'all'
-        ? 'All patches'
-        : 'Patch ' + patchLabel(f.patch, description),
+    f.rolling
+      ? 'Last ' + defaultDays + ' days'
+      : f.range
+        ? f.range.from + ' – ' + f.range.to + ' UTC'
+        : f.patch === 'all'
+          ? 'All patches'
+          : 'Patch ' + patchLabel(f.patch, description),
     f.map && label(f.map),
     (f.min !== null || f.max !== null) &&
       'Elo ' + [f.min !== null && '> ' + f.min, f.max !== null && '≤ ' + f.max].filter(Boolean).join(' and '),
