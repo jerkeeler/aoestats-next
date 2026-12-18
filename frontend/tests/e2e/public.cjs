@@ -33,7 +33,7 @@ async function checkPreviews(browser, origin) {
   for (const [path, expected] of [
     ['/', /head-to-head/],
     ['/maps', /play rates/],
-    ['/insights', /patches/],
+    ['/insights', /change over time.*Last 90 days/],
     ['/civs/britons?map=arabia&min=1000', /Britons.*[\d.]+% win rate.*pick rate.*Arabia.*Elo > 1000/],
     ['/maps/arabia', /Arabia.*[\d.]+% play rate/],
     ['/faq', /confidence intervals/],

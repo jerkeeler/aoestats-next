@@ -35,10 +35,11 @@ const { chromium } = require('playwright'),
       await p.reload({ waitUntil: 'networkidle' });
       assert.equal(await p.getByLabel('Theme').inputValue(), 'system');
       await theme('light');
-      const patch = await p.locator('[name=patch]').inputValue();
-      assert.notEqual(patch, 'all');
+      // The default dates follow today, so links leave them out.
+      assert(await p.getByLabel('By date').isChecked());
+      assert.equal(await p.locator('[name=patch], [name=from], [name=interval]').count(), 0);
       await p.getByText('Civilizations', { exact: true }).first().click();
-      await p.waitForURL(url + '/?patch=' + patch);
+      await p.waitForURL(url + '/');
       const grid = p.locator('.matrix');
       const ranking = p.locator('#rankings');
       const results = ranking.locator('tbody tr');
@@ -85,6 +86,8 @@ const { chromium } = require('playwright'),
       assert.equal(await grid.locator('.active').getAttribute('data-pos'), '0-0');
       if (width === 390) await p.locator('.mobile-filter').click();
       await p.locator('[name=mode]').selectOption('team_random_map');
+      await p.getByLabel('By patch').check();
+      assert.notEqual(await p.locator('[name=patch]').inputValue(), 'all');
       await p.locator('[name=patch]').selectOption('all');
       await p.getByLabel('Elo above').fill('900');
       await p.getByLabel('Up to').fill('1900');
@@ -117,7 +120,7 @@ const { chromium } = require('playwright'),
       ]);
       await p.locator('header nav a[href^="/maps"]').click();
       await p.locator('a[href^="/maps/arabia"]').first().click();
-      await p.waitForURL('**/maps/arabia?patch=all');
+      await p.waitForURL('**/maps/arabia');
       assert(
         await p
           .locator('#rankings .ranking')

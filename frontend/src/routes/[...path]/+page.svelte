@@ -319,9 +319,10 @@
       </p>
       <p>
         Use mode, map, min, max and mirrors. Choose a patch or supply both from and to as inclusive UTC dates
-        (YYYY-MM-DD). The optional interval accepts week (default), month, quarter or year. The API also
-        accepts optional cuts. The response includes match count, applied filters and rows by civilization and
-        map. Buckets start at zero.
+        (YYYY-MM-DD). Without either, the response covers the last 90 days through today. The optional
+        interval accepts week (default), month, quarter or year. The API also accepts optional cuts. The
+        response includes match count, applied filters and rows by civilization and map. Buckets start at
+        zero.
       </p>
     </section>
   {:else if data.page === 'changelog'}

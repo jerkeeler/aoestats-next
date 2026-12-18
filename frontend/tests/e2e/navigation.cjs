@@ -23,8 +23,11 @@ const url = process.env.DEMO_URL || 'http://127.0.0.1:5374';
       assert(await coffee.isVisible());
       assert.equal(await coffee.getAttribute('href'), 'https://ko-fi.com/C0C212ZC4M');
       assert.equal(await coffee.getAttribute('target'), '_blank');
-      const active = await p.locator('[name=patch]').inputValue();
-      assert.notEqual(active, 'all');
+      assert(await p.getByLabel('By date').isChecked());
+      assert.match(
+        await p.locator('.notice .dates').innerText(),
+        /^\w{3} \d+.* – \w{3} \d+, \d{4} UTC · by week$/,
+      );
       assert.match(await p.locator('.health').innerText(), /matches in database.*|Stats updated/);
       assert.ok(await p.locator('.health time').getAttribute('datetime'));
       assert.match(await p.locator('.notice time').innerText(), /2025/);
@@ -52,7 +55,7 @@ const url = process.env.DEMO_URL || 'http://127.0.0.1:5374';
       }
       await navigation;
       await spinner.waitFor({ state: 'detached' });
-      await p.waitForURL('**/civs/britons?patch=' + active);
+      await p.waitForURL('**/civs/britons');
       assert.equal(await p.locator('.total strong').innerText(), count);
       assert.equal(
         await p.getByRole('link', { name: '95% confidence interval' }).getAttribute('href'),
@@ -65,7 +68,7 @@ const url = process.env.DEMO_URL || 'http://127.0.0.1:5374';
       await p.waitForURL('**/*min=1000*');
       const expectSelection = () => {
         const q = new URL(p.url()).searchParams;
-        assert.equal(q.get('patch'), active);
+        for (const key of ['patch', 'from', 'to', 'interval']) assert(!q.has(key));
         assert.equal(q.get('min'), '1000');
         assert.equal(q.get('max'), '1300');
         assert(!q.get('cuts'));
@@ -117,7 +120,7 @@ const url = process.env.DEMO_URL || 'http://127.0.0.1:5374';
       await go('/faq#confidence');
       assert.match(await p.locator('#confidence + p + p').innerText(), /Wilson score method/);
       assert.deepEqual(errors, []);
-      console.log(width, 'search, filters, patch links, metadata and sitemap passed');
+      console.log(width, 'search, filters, default date links, metadata and sitemap passed');
       await p.close();
     }
   } finally {
