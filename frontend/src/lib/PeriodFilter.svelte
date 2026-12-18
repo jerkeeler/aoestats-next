@@ -179,18 +179,26 @@
   }
   .dates {
     display: flex;
+    flex: none;
     align-items: end;
     gap: 12px;
     min-width: 0;
   }
+  /* Safari sizes the group from these widths. A basis below a label's minimum overlaps the next field. */
+  label.preset,
+  label.group,
+  .between {
+    flex: none;
+    min-width: 0;
+  }
   label.preset {
-    flex: 0 0 150px;
+    width: 150px;
   }
   label.group {
-    flex: 0 0 96px;
+    width: 112px;
   }
   .between {
-    flex: 0 0 310px;
+    width: 310px;
   }
   .pair:focus-within {
     border-color: var(--accent);
@@ -232,9 +240,11 @@
     label.preset,
     label.group {
       flex: 1 1 0;
+      width: auto;
     }
     .between {
       flex: 3 1 0;
+      width: auto;
     }
   }
   @media (min-width: 851px) and (max-width: 1297px) {

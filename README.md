@@ -115,7 +115,7 @@ In another terminal, repeat the first [demo block](#run-locally) to set the envi
 
 ```sh
 (cd frontend && export CHROME_CHANNEL=chrome DEMO_URL=http://127.0.0.1:5274
- for suite in controls patch-history time-range map-matchup matrices navigation ranked insights mastery match-count public
+ for suite in controls filter-layout patch-history time-range map-matchup matrices navigation ranked insights mastery match-count public
  do node "tests/e2e/$suite.cjs" || exit 1
  done
  DATABASE_URL="${TEST_DATABASE_URL:?}" node tests/e2e/admin.cjs)
