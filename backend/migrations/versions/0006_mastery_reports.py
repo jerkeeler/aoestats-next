@@ -82,7 +82,7 @@ def upgrade():
     """)
     op.execute("revoke all on function published.mastery from public")
     if op.get_bind().scalar(sa.text("select game_count from stats_state")):
-        rebuild(op.get_bind())
+        rebuild(op.get_bind(), windows=False)
 
 
 def downgrade():

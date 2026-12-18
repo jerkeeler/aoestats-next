@@ -10,6 +10,7 @@ import {
 } from '../src/lib/mastery';
 import { filters } from '../src/lib/filters';
 import { masteryReport } from '../src/lib/server/mastery';
+import { defaultRange, recentDates } from '../src/lib/time';
 
 vi.mock('$app/env/private', () => ({ REDIS_URL: '' }));
 
@@ -118,6 +119,33 @@ test('sort before taking the top ten, break ties by name and keep the chart cent
   expect(scale.position(56)).toBe(90);
 });
 
+test('default dates read the stored report and other dates use the exact query', async () => {
+  const report = async (dates: { from: string; to: string }, summary = rows, extra = '') => {
+    const calls: unknown[][] = [];
+    const db = {
+      query: async (sql: string, args: unknown[]) => {
+        calls.push(args);
+        return { rows: sql.includes('mastery_summary') ? summary : rows.slice(0, 1) };
+      },
+    };
+    const f = filters(new URLSearchParams(`from=${dates.from}&to=${dates.to}&interval=month${extra}`));
+    const result = await masteryReport(db as never, f, 'britons', '100009', 'demo');
+    return { games: result[0].games, calls };
+  };
+  const { from, to } = defaultRange();
+  expect(await report({ from, to })).toEqual({ games: 1000, calls: [[null, from, to, 'britons']] });
+  const exact = ['britons', null, from, to, null, null, null, false];
+  // A day the worker has not stored yet falls back to the exact query.
+  expect(await report({ from, to }, [])).toEqual({ games: 400, calls: [[null, from, to, 'britons'], exact] });
+  expect((await report({ from, to }, rows, '&map=arabia')).calls).toEqual([
+    ['britons', null, from, to, 'arabia', null, null, false],
+  ]);
+  const month = recentDates(30);
+  expect((await report(month)).calls).toEqual([
+    ['britons', null, month.from, month.to, null, null, null, false],
+  ]);
+});
+
 test.skipIf(!process.env.DEMO_DATABASE_URL)(
   'daily defaults match the exact filtered query on seeded history',
   async () => {
@@ -141,6 +169,12 @@ test.skipIf(!process.env.DEMO_DATABASE_URL)(
         const filtered = await get('&map=arabia&mirrors=1&min=800&max=1500', 'britons');
         expect(filtered[0].games).toBeLessThan(fast[0].games);
       }
+      const recent = (params = '') => {
+        const { from, to } = defaultRange();
+        const f = filters(new URLSearchParams(`from=${from}&to=${to}${params}`));
+        return masteryReport(db, f, '', '100009', 'demo');
+      };
+      expect(await recent('&min=0&max=3000')).toEqual(await recent());
       const f = filters(new URLSearchParams('from=2025-01-01&to=2025-01-31&interval=week'));
       const jan = await masteryReport(db, f, 'britons', '100009', 'demo');
       expect(jan).toEqual(
