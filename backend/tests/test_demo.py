@@ -18,12 +18,12 @@ def test_demo_seed_populates_activity(conn):
     run = conn.exec_driver_sql
     assert run("select count(*),count(started) from game").one() == (21016, 21000)
     assert run("""select count(*) from mastery_summary
-        where patch is null and band=1 and games>=200 and players>=50""").scalar() > 10
+        where patch is null and first_day is null
+          and band=1 and games>=200 and players>=50""").scalar() > 10
     assert (
-        run(
-            """select count(*) from mastery_summary
-        where patch is null and name in ('britons','franks') and players>=50 and games>=200"""
-        ).scalar()
+        run("""select count(*) from mastery_summary
+        where patch is null and first_day is null
+          and name in ('britons','franks') and players>=50 and games>=200""").scalar()
         == 8
     )
     assert run("""select sum(games),sum(ranked) from game_hour

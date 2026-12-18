@@ -1,10 +1,11 @@
 from contextlib import nullcontext
+from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
 from alembic import command
 
-from aoestats.db.mastery import rebuild
+from aoestats.db.mastery import REPORTED, rebuild
 from aoestats.db.schema import init, migration_config
 from aoestats.db.summary import refresh
 from aoestats.patches import reconcile
@@ -189,3 +190,44 @@ def test_gap_variance_counts_shared_players_once(conn):
     assert rows[1] == (1, 98, 0, 6, 3)
     # Player residual differences are -0.5, 0.25 and 0.25. Apply the 3/2 correction.
     assert rows[2] == (2, 98, 147, 6, 3)
+
+
+def test_default_dates_store_today_and_tomorrow_with_the_dated_query(conn):
+    run = conn.exec_driver_sql
+    run("insert into catalog values ('old','franks')")
+    run("""insert into game(id,mode,started,mirror,size,seconds)
+        select i::text,'random_map',
+               ((now() at time zone 'UTC')::date - i) at time zone 'UTC',false,2,600
+        from generate_series(0,91) i""")
+    run("insert into seat(game,profile_id,civ,won) select id,1,'old',true from game")
+    refresh(conn, full=True)
+    today = run("select (now() at time zone 'UTC')::date").scalar_one()
+    windows = [
+        (last - timedelta(days=89), last) for last in (today, today + timedelta(days=1))
+    ]
+    stored = "select distinct first_day,last_day from mastery_summary order by 2"
+    assert run(stored).all() == [*windows, (None, None)]
+    fields = ",".join(REPORTED)
+    for window, games in zip(windows, (90, 89)):
+        rows = run(
+            f"""select {fields} from mastery_summary
+            where patch is null and first_day=%s and last_day=%s order by band""",
+            window,
+        ).all()
+        assert sum(row.games for row in rows) == games
+        assert (
+            rows
+            == run(
+                """select * from published.mastery(
+            null,null,%s,%s,null,null,null,false) order by band""",
+                window,
+            ).all()
+        )
+    undated = "select sum(games) from mastery_summary where first_day is null"
+    assert run(undated).scalar_one() == 92
+    config = migration_config(conn)
+    command.downgrade(config, "0006")
+    assert run("select sum(games) from mastery_summary").scalar_one() == 92
+    init(conn)
+    assert run(stored).all() == [*windows, (None, None)]
+    assert run(undated).scalar_one() == 92

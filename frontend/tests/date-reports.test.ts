@@ -1,7 +1,8 @@
 import pg from 'pg';
-import { expect, test, vi } from 'vitest';
+import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { report } from '../src/lib/server/stats';
 import * as blocks from '../src/lib/server/blocks';
+import { defaultRange } from '../src/lib/time';
 
 const db = new pg.Client({ connectionString: process.env.DEMO_DATABASE_URL });
 vi.mock('$app/env/private', () => ({ DATABASE_URL: process.env.DEMO_DATABASE_URL, REDIS_URL: '' }));
@@ -11,14 +12,44 @@ vi.mock('../src/lib/server/db', () => ({
   },
 }));
 
-test.skipIf(!process.env.DEMO_DATABASE_URL)(
+const demo = !!process.env.DEMO_DATABASE_URL;
+beforeAll(async () => {
+  if (!demo) return;
+  await db.connect();
+  expect((await db.query('select current_database() name')).rows[0].name).toMatch(/_demo$/);
+  await db.query('begin read only');
+  await db.query("set local timezone='America/New_York'");
+});
+afterAll(async () => {
+  if (demo) await db.end();
+});
+
+test.skipIf(!demo)('a ranked query without a patch or dates covers the default dates', async () => {
+  const recent = vi.spyOn(blocks, 'hasBlocks');
+  try {
+    recent.mockResolvedValue(true);
+    const { f, periods } = await report('civs/britons', new URLSearchParams('min=1000'));
+    expect(f).toMatchObject({ rolling: true, patch: '', range: defaultRange() });
+    expect(periods).toHaveLength(13);
+    const latest = (await db.query('select max(number)::text as number from patch where published')).rows[0];
+    // The Redux API and ladders without recent daily blocks keep the latest patch.
+    const legacy = await report('overview', new URLSearchParams(), 'patch');
+    expect(legacy.f).toMatchObject({ rolling: false, range: null, patch: latest.number });
+    recent.mockResolvedValue(false);
+    const quiet = await report('overview', new URLSearchParams());
+    expect(quiet.f).toMatchObject({ rolling: false, range: null, patch: latest.number });
+    expect((await report('civs/britons', new URLSearchParams())).f.patch).toBe('all');
+    const picked = await report('overview', new URLSearchParams('patch=all'));
+    expect(picked.f).toMatchObject({ rolling: false, range: null, patch: 'all' });
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
+
+test.skipIf(!demo)(
   'daily blocks and raw SQL agree on the seeded demo',
   async () => {
-    await db.connect();
     try {
-      expect((await db.query('select current_database() name')).rows[0].name).toMatch(/_demo$/);
-      await db.query('begin read only');
-      await db.query("set local timezone='America/New_York'");
       const reader = vi.spyOn(blocks, 'rankedReport');
       for (const [path, params] of [
         ['overview', 'interval=week&cuts=1100,2000'],
@@ -75,7 +106,6 @@ test.skipIf(!process.env.DEMO_DATABASE_URL)(
       }
     } finally {
       vi.restoreAllMocks();
-      await db.end();
     }
   },
   30000,

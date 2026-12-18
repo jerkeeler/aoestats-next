@@ -47,6 +47,8 @@ export function filters(q: URLSearchParams) {
     map: q.get('map') || '',
     stage: q.get('stage') || '',
     range: dateRange(q),
+    // True when the report follows today because the URL names no patch or dates.
+    rolling: false,
     patch: q.get('patch') || '',
     mirrors: q.has('mirrors'),
   };

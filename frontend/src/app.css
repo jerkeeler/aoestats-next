@@ -608,13 +608,38 @@ header nav a {
     display: none;
   }
 }
-@media (min-width: 851px) and (max-width: 1150px) {
+/* The page reaches its full width here, so one row fits every filter. */
+@media (min-width: 1298px) {
+  .filters > label:has(input) {
+    min-width: 76px;
+  }
+  .panel.filters .picker {
+    min-width: 130px;
+  }
+  .panel.filters .presets {
+    order: 1;
+    flex: 1 0 60%;
+  }
+  .filters .apply,
+  .filters > a {
+    order: 2;
+  }
+}
+@media (min-width: 851px) and (max-width: 1297px) {
   .filters {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }
   .filters label {
     min-width: 0;
+  }
+  /* Reset shares the Quick Elo row so it never wraps onto a line of its own. */
+  .panel.filters .presets {
+    grid-column: span 4;
+  }
+  .filters > a {
+    order: 1;
+    justify-content: center;
   }
 }
 @media (max-width: 850px) {

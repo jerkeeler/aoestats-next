@@ -2,10 +2,14 @@ import { expect, test } from 'vitest';
 import { filters } from '../src/lib/filters';
 import { rankedQuery, selectionTitle } from '../src/lib/navigation';
 import {
+  defaultRange,
   epochDay,
+  matchingPreset,
+  presetDates,
   previousPeriod,
   periodTick,
   periodLabel,
+  rangeLabel,
   recentDates,
   timeFrames,
   type Interval,
@@ -71,4 +75,33 @@ test('previous calendar periods end before the current UTC period', () => {
   expect(previousPeriod('month', now)).toEqual({ from: '2024-02-01', to: '2024-02-29' });
   expect(previousPeriod('quarter', now)).toEqual({ from: '2023-10-01', to: '2023-12-31' });
   expect(previousPeriod('year', now)).toEqual({ from: '2023-01-01', to: '2023-12-31' });
+});
+
+test('the default covers 90 UTC days through today by week', () => {
+  const now = new Date('2024-03-04T23:59:00Z');
+  const range = defaultRange(now);
+  expect(range).toEqual({ from: '2023-12-06', to: '2024-03-04', interval: 'week' });
+  expect(epochDay(range.to) - epochDay(range.from)).toBe(89);
+  expect(timeFrames(range)).toHaveLength(13);
+});
+
+test('default dates stay out of links and read as a rolling window', () => {
+  const f = { ...filters(new URLSearchParams('min=1000&map=arena')), range: defaultRange(), rolling: true };
+  expect(rankedQuery(f)).toBe('?min=1000&map=arena');
+  expect(selectionTitle(f)).toBe('Random Map · Last 90 days · Arena · Elo > 1000');
+  expect(rankedQuery({ ...f, rolling: false })).toContain('interval=week');
+});
+
+test('presets resolve to fixed dates and identify themselves', () => {
+  const now = new Date('2024-03-04T00:01:00Z');
+  expect(presetDates('30', now)).toEqual(recentDates(30, now));
+  expect(presetDates('quarter', now)).toEqual(previousPeriod('quarter', now));
+  expect(matchingPreset({ from: '2023-12-06', to: '2024-03-04' }, now)).toBe('90');
+  expect(matchingPreset({ from: '2024-02-01', to: '2024-02-29' }, now)).toBe('month');
+  expect(matchingPreset({ from: '2024-02-02', to: '2024-02-29' }, now)).toBeUndefined();
+});
+
+test('range labels repeat the year only when it changes', () => {
+  expect(rangeLabel({ from: '2026-09-20', to: '2026-12-18' })).toBe('Sep 20 – Dec 18, 2026');
+  expect(rangeLabel({ from: '2025-12-19', to: '2026-12-18' })).toBe('Dec 19, 2025 – Dec 18, 2026');
 });

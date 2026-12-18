@@ -221,7 +221,7 @@
       font-size: 16px;
     }
   }
-  @media (min-width: 851px) and (max-width: 1150px) {
+  @media (min-width: 851px) and (max-width: 1297px) {
     .options {
       left: 0;
       right: auto;

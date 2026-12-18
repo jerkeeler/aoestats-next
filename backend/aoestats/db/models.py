@@ -194,6 +194,8 @@ mastery_summary = Table(
     C("classified", Integer, nullable=False),
     C("classified_players", Integer, nullable=False),
     C("specialists", Integer, nullable=False),
+    C("first_day", Date),
+    C("last_day", Date),
 )
 mastery_pick = Table(
     "mastery_pick",

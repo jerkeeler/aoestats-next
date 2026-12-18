@@ -3,7 +3,7 @@ import { markdownSource, renderChangelog, type ChangelogText } from '../changelo
 import { backups } from './backups';
 import { cached } from './cache';
 import { db } from './db';
-import { rankedReport } from './blocks';
+import { hasBlocks, rankedReport } from './blocks';
 import { insightRows, type InsightRow } from './insights';
 import { masteryReport } from './mastery';
 import type { Curve } from '../mastery';
@@ -11,7 +11,7 @@ import { DATABASE_URL } from '$app/env/private';
 import { error } from '@sveltejs/kit';
 import { civProfile, rankRows, type DetailStats, type Movement } from '../ranked';
 import { comparisonWindow } from '../insightSeries';
-import { timeFrames } from '../time';
+import { defaultRange, timeFrames } from '../time';
 import { chartBands, filters, dimensions } from '../filters';
 
 export async function statsReady() {
@@ -81,7 +81,9 @@ function legacyModes() {
   return modes;
 }
 
-export async function report(path: string, q: URLSearchParams) {
+// A ranked query without a patch or dates covers the default dates. The Redux
+// API passes 'patch' to keep its original default of the latest release.
+export async function report(path: string, q: URLSearchParams, defaultPeriod: 'dates' | 'patch' = 'dates') {
   if (!DATABASE_URL) throw new Error('Set DATABASE_URL before starting AoE Stats');
   const parts = path.split('/').filter(Boolean);
   const tournament = parts[0] === 'tournaments';
@@ -133,9 +135,16 @@ export async function report(path: string, q: URLSearchParams) {
     warning = (e as Error).message;
     f = filters(new URLSearchParams());
   }
-  if (!f.range && !f.patch) f.patch = history ? 'all' : patches[0] || 'all';
   if (!q.has('mode') && !modes.includes(f.mode)) f.mode = modes[0] || f.mode;
   if (ranked && modes.length && !modes.includes(f.mode)) error(400, 'Unknown ranked mode');
+  if (!f.range && !f.patch) {
+    const range = defaultRange();
+    // A ladder without recent daily blocks starts on its latest patch instead.
+    f.rolling =
+      ranked && defaultPeriod === 'dates' && !!state?.days && (await hasBlocks(version, f.mode, range));
+    if (f.rolling) f.range = range;
+    else f.patch = history ? 'all' : patches[0] || 'all';
+  }
   const periods = f.range ? timeFrames(f.range) : [];
   const recent = f.range ? periods.slice().reverse() : comparisonWindow(patches, f.patch);
   const changes =

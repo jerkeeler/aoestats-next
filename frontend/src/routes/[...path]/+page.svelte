@@ -16,7 +16,7 @@
   import DetailSummary from '../../lib/DetailSummary.svelte';
   import Highlights from '../../lib/Highlights.svelte';
   import PeriodFilter from '../../lib/PeriodFilter.svelte';
-  import { periodLabel, periodTick } from '../../lib/time';
+  import { periodLabel, periodTick, rangeLabel } from '../../lib/time';
   import PatchHistory from '../../lib/PatchHistory.svelte';
   import Insights from '../../lib/Insights.svelte';
   import Mastery from '../../lib/Mastery.svelte';
@@ -193,10 +193,10 @@
     <section class="panel prose">
       <h2>How do date ranges work?</h2>
       <p>
-        Choose Date range under Patch or dates. The default range covers the last 180 days through today. Both
-        dates include the full UTC day a match started. Weeks begin on the first selected date. Months,
-        quarters and years follow the calendar. The first and last periods include only the dates you
-        selected. Rank changes compare the final two periods.
+        Reports start on the last 90 days through today, grouped by week. Choose other dates under By date or
+        switch to By patch for a single release. Both dates include the full UTC day a match started. Weeks
+        begin on the first selected date. Months, quarters and years follow the calendar. The first and last
+        periods include only the dates you selected. Rank changes compare the final two periods.
       </p>
       <h2>Which patch is live?</h2>
       {#if data.site.releases.length}<PatchNews releases={data.site.releases.slice(0, 3)} full />
@@ -319,9 +319,10 @@
       </p>
       <p>
         Use mode, map, min, max and mirrors. Choose a patch or supply both from and to as inclusive UTC dates
-        (YYYY-MM-DD). The optional interval accepts week (default), month, quarter or year. The API also
-        accepts optional cuts. The response includes match count, applied filters and rows by civilization and
-        map. Buckets start at zero.
+        (YYYY-MM-DD). Without either, the response covers the last 90 days through today. The optional
+        interval accepts week (default), month, quarter or year. The API also accepts optional cuts. The
+        response includes match count, applied filters and rows by civilization and map. Buckets start at
+        zero.
       </p>
     </section>
   {:else if data.page === 'changelog'}
@@ -349,7 +350,13 @@
                 </option>{/each}
             </select>
           </label>
-          <PeriodFilter patch={f.patch} patches={data.patches} range={f.range} {patchName} />
+          <PeriodFilter
+            patch={f.patch}
+            patches={data.patches}
+            range={f.range}
+            rolling={f.rolling}
+            {patchName}
+          />
           {#if f.cuts.length}<input type="hidden" name="cuts" value={f.cuts.join(',')} />{/if}
           <label>
             Elo above<input
@@ -396,9 +403,12 @@
           </form>
         </div>
       {/if}
-      {#if data.ranked && !data.warning && ((!f.range && data.site.releases.length) || (data.matches > 0 && data.matches < 100))}
+      {#if data.ranked && !data.warning && (f.range || data.site.releases.length || (data.matches > 0 && data.matches < 100))}
         <div class="notice">
-          {#if !f.range}<PatchNews releases={data.site.releases} selected={f.patch} />{/if}
+          {#if f.range}<span class="dates">
+              <b>{rangeLabel(f.range)}</b> UTC · by {f.range.interval}
+            </span>{/if}
+          {#if !f.range || f.rolling}<PatchNews releases={data.site.releases} selected={f.patch} />{/if}
           {#if data.matches > 0 && data.matches < 100}<span>
               Small sample · Fewer than 100 games. Results may change quickly.
             </span>{/if}
@@ -714,6 +724,13 @@
   .notice span {
     color: var(--ink-2);
     font-size: 13px;
+  }
+  .notice .dates {
+    color: var(--muted);
+  }
+  .notice .dates b {
+    font-weight: 500;
+    color: var(--ink-2);
   }
   .health,
   .feedback,

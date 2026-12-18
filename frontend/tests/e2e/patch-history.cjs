@@ -55,7 +55,7 @@ const assert = require('node:assert/strict');
         );
         assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       };
-      await p.goto(url + '/civs/britons', { waitUntil: 'networkidle' });
+      await p.goto(url + '/civs/britons?patch=all', { waitUntil: 'networkidle' });
       await check(0, 999999);
       await chart.locator('button').first().click();
       assert.match(await chart.locator('.readout').innerText(), /100005/);
@@ -94,7 +94,9 @@ const assert = require('node:assert/strict');
         await p.getByLabel('Patch history Elo').selectOption({ index: i });
         await check(lo, hi);
       }
-      await p.goto(url + '/civs/britons?mode=team_random_map&min=980&max=1653', { waitUntil: 'networkidle' });
+      await p.goto(url + '/civs/britons?patch=all&mode=team_random_map&min=980&max=1653', {
+        waitUntil: 'networkidle',
+      });
       await check(980, 1653);
       console.log(width, 'patch history matched PostgreSQL');
       await p.close();

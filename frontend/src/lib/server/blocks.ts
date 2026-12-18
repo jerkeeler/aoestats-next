@@ -73,6 +73,17 @@ function sharedBlocks(mode: string, patches: string[] | null, version: string, r
   return pending;
 }
 
+export function hasBlocks(version: string | undefined, mode: string, range: DateRange) {
+  return cached(version, ['ranked-days', mode, range.from, range.to], async () => {
+    const { rows } = await db.query<{ found: boolean }>(
+      `select exists(select from ranked_block where mode=$1 and day between $2 and $3
+         and (patch is null or patch in (select number from patch where published))) as found`,
+      [mode, epochDay(range.from), epochDay(range.to)],
+    );
+    return rows[0].found;
+  });
+}
+
 export async function rankedReport(version: string, selection: Selection) {
   const { page, detail, f, recent } = selection;
   const patches =

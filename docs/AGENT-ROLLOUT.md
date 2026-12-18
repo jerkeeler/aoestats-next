@@ -107,6 +107,8 @@ The first upgrade works from the previous checkout because its deploy script als
 
 Revision `0004` creates the mastery tables. Revision `0005` tracks freshness. Revision `0006` backfills the private 1v1 experience snapshot and the default reports on the first `ops/deploy`. Bootstrap grants the web role access to grouped results. No separate command or scheduler is required. Allow space for the history sort, indexes, WAL and the previous snapshot during a refresh. Check the snapshot timestamp on Insights and open a civilization from the leaderboard. Confirm that the FAQ link explains specialist share and that gaps show confidence intervals. Narrow selections may only show sample counts.
 
+Revision `0007` adds the default dates to `mastery_summary` and fills them from the existing snapshot without a rebuild. Releases before `0007` select reports by patch alone and would mix the dated rows into the all-patches report. Before rolling the application back past this release, follow the shutdown and rollback procedure below with `alembic downgrade 0006`. It deletes the dated rows and drops the two columns.
+
 For rollback to `0003`, use the shutdown and rollback procedure below with `alembic downgrade 0003`. This drops the derived snapshots, reporting function and extended statistics view. The previous bootstrap recreates the view. It preserves all games and seats.
 
 ### Hourly game counts

@@ -65,7 +65,7 @@ const assert = require('node:assert/strict');
           );
         }
       };
-      await go('/');
+      await go('/?patch=' + current);
       await layout();
       await verifyMatrix(await population(current));
       const all = table.locator('tbody tr');

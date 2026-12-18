@@ -62,6 +62,35 @@ export function recentDates(days: number, now = new Date()) {
   return { from: iso(new Date(now.getTime() - (days - 1) * dayMs)), to: iso(now) };
 }
 
+export const recentDays = [7, 30, 90, 180, 365];
+export const defaultDays = 90;
+export function defaultRange(now = new Date()): DateRange {
+  return { ...recentDates(defaultDays, now), interval: 'week' };
+}
+
+// A preset is a number of days through today or the last complete calendar period.
+export function presetDates(preset: string, now = new Date()) {
+  const unit = intervals.find((key) => key === preset);
+  return unit ? previousPeriod(unit, now) : recentDates(Number(preset), now);
+}
+
+export function matchingPreset({ from, to }: { from: string; to: string }, now = new Date()) {
+  return [...recentDays.map(String), ...intervals].find((preset) => {
+    const dates = presetDates(preset, now);
+    return dates.from === from && dates.to === to;
+  });
+}
+
+const dayFormat = { month: 'short', day: 'numeric', timeZone: 'UTC' } as const;
+export function rangeLabel({ from, to }: { from: string; to: string }) {
+  const sameYear = from.slice(0, 4) === to.slice(0, 4);
+  const start = new Date(from).toLocaleDateString('en-US', {
+    ...dayFormat,
+    year: sameYear ? undefined : 'numeric',
+  });
+  return start + ' – ' + new Date(to).toLocaleDateString('en-US', { ...dayFormat, year: 'numeric' });
+}
+
 export function periodTick(start: string, interval: Interval) {
   const year = start.slice(0, 4);
   const month = Number(start.slice(5, 7));
