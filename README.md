@@ -176,7 +176,9 @@ The public [provider interface](backend/aoestats/integrations/relic/provider.py)
 
 Live collection and optional raw recovery require a trusted external Python module named `aoestats_provider` implementing API version 1. If you already have an authorized provider, verify compatibility with `(cd backend && .venv/bin/python -m aoestats.integrations.relic.provider)`. Never install a similarly named dependency from an untrusted index. Keep the implementation outside the repository and application images. Mount it read-only into workers.
 
-The collector accepts [supported ranked match types](backend/aoestats/matches/data/relic_match_types.toml) and skips custom games and Return of Rome. It downloads no replay files. New inbox records retain an ID, a sanitized problem summary on failure and at most a validated build ID in the payload. Retry requests fetch fresh data by ID. For a read-only live check, run `uv run python -m scripts.verify_relic` in `backend/`. See [LibreMatch's WorldsEdgeLink reference](https://librematch.github.io/wiki/rlink/index.html) for API background.
+The collector accepts [supported ranked match types](backend/aoestats/matches/data/relic_match_types.toml). Ranked Death Match lobbies count toward the same solo and team ladders as historical matchmaking games. The collector skips other custom games, Quick Play and Return of Rome.
+
+It downloads no replay files. New inbox records retain an ID, a sanitized problem summary on failure and at most a validated build ID in the payload. Retry requests fetch fresh data by ID. For a read-only live check, run `uv run python -m scripts.verify_relic` in `backend/`. See [LibreMatch's WorldsEdgeLink reference](https://librematch.github.io/wiki/rlink/index.html) for API background.
 
 ### Ranked collection in Docker
 

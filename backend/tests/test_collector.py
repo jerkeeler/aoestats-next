@@ -1,7 +1,15 @@
+import pytest
+
 from .samples import match as ranked_match
 
 
-def test_polling_rechecks_dates_and_skips_custom(conn, monkeypatch):
+@pytest.mark.parametrize(
+    "ladder,kind,title,mode",
+    [(3, 6, "AUTOMATCH", "random_map"), (1, 60, "Friday DM", "death_match")],
+)
+def test_polling_rechecks_dates_and_skips_unranked(
+    conn, monkeypatch, ladder, kind, title, mode
+):
     from contextlib import contextmanager
 
     from aoestats.integrations.relic import client as relic
@@ -25,9 +33,9 @@ def test_polling_rechecks_dates_and_skips_custom(conn, monkeypatch):
             )
 
     monkeypatch.setattr(collector, "publish_match_count", record_total)
-    monkeypatch.setattr(collector, "LADDERS", [3])
+    monkeypatch.setattr(collector, "LADDERS", [ladder])
     history_requests = []
-    m = ranked_match()
+    m = dict(ranked_match(), matchtype_id=kind, description=title)
     timestamp = 100
 
     def fake_fetch(client, path, **params):
@@ -38,7 +46,13 @@ def test_polling_rechecks_dates_and_skips_custom(conn, monkeypatch):
                 "statGroups": [{"id": 1, "members": [{"profile_id": 7002}]}],
             }
         history_requests.append(params["profile_ids"])
-        return {"matchHistoryStats": [m, dict(m, id=123, description="custom")]}
+        return {
+            "matchHistoryStats": [
+                m,
+                dict(m, id=123, matchtype_id=6, description="custom"),
+                dict(m, id=124, matchtype_id=18, description="AUTOMATCH"),
+            ]
+        }
 
     monkeypatch.setattr(relic, "fetch", fake_fetch)
     for i in range(3):
@@ -47,7 +61,7 @@ def test_polling_rechecks_dates_and_skips_custom(conn, monkeypatch):
         result = collector.cycle(TestDB(), None, 1)
         assert result["added"] == int(i == 0)
     assert conn.exec_driver_sql("select ranked_modes from stats_state").scalar() == [
-        "random_map"
+        mode
     ]
     assert history_requests == ["[7002]", "[7002]"]
     # Every sweep reconciles, plus one publish after the new game's rollup.
@@ -62,8 +76,6 @@ def test_polling_rechecks_dates_and_skips_custom(conn, monkeypatch):
 
 
 def test_sweep_returns_lock_even_after_error(conn, monkeypatch):
-    import pytest
-
     from aoestats.workers import collector
 
     db = conn.engine

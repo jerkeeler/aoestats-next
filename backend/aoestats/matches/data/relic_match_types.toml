@@ -1,11 +1,11 @@
 [match_types.death_match]
 leaderboard_id = 1
-match_type_ids = [2]
+match_type_ids = [2, 60]
 game_type = "death_match"
 
 [match_types.team_death_match]
 leaderboard_id = 2
-match_type_ids = [3, 4, 5]
+match_type_ids = [3, 4, 5, 61]
 game_type = "death_match"
 
 [match_types.random_map]
