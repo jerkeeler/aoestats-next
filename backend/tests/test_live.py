@@ -174,7 +174,11 @@ def test_lookup_and_retry_limit(conn):
 def test_incomplete_details_then_complete(conn):
     lobbies.persist(conn, {1: (6, [])})
     lobbies.persist(conn, {})
-    for details, state in [({"id": 1}, "pending"), (match(1), "done")]:
+    for details, state in [
+        ({"id": 1}, "pending"),
+        (dict(match(1), description=None), "pending"),
+        (match(1), "done"),
+    ]:
         conn.exec_driver_sql("update live_match set due=now()")
         lease, ids = jobs.claim(conn)
         jobs.finish(conn, lease, ids, {1: details})
