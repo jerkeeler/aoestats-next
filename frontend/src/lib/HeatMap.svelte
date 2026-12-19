@@ -39,9 +39,11 @@
     bucket = $state(-1);
   let mapView = $derived(maps.length > 0);
   let sizes = $derived([...new Set(teams.filter((r) => r.name !== r.partner).map((r) => r.size))].sort());
-  let teamView = $state(false);
+  let teamView = $derived(teams.length > 0);
+  let id = $derived(mapView ? 'map-matrix' : teamView ? 'synergies' : 'matchups');
   let size = $state(0);
-  let metric = $state('rate');
+  let metric = $state(untrack(() => (teamView ? 'delta' : 'rate')));
+  let delta = $derived(metric === 'delta');
   let sortMap = $state('');
   let allMaps = $state(false);
   let bandOptions = $derived.by(() => {
@@ -59,7 +61,7 @@
   );
   let content = $derived.by(() => {
     if (mapView) return mapMatrix(maps, bucket);
-    if (teamView) return teamMatrix(teams, size || sizes[0], bucket);
+    if (teamView) return teamMatrix(teams, size || sizes[0], bucket, delta ? 'synergy' : 'rate');
     return { names: byWinRate(rows, bucket).map((r) => r.name), cells: opponentMatrix(pairs, bucket) };
   });
   let matrix = $derived(content.cells);
@@ -68,7 +70,7 @@
     const score = (name: string) => measure(matrix.get(name + '/' + sortMap)) ?? -Infinity;
     return [...content.names].sort((a, b) => score(b) - score(a));
   });
-  let delta = $derived(metric === 'delta');
+  let limitLabel = $derived(sortMap ? '' : teamView && delta ? ' by synergy' : ' by win rate');
   let relation = $derived(mapView ? 'on' : teamView ? 'with' : 'vs');
   let unit = $derived(mapView ? 'picks' : teamView ? 'teams' : 'pairings');
   let title = $derived(mapView ? 'Civilizations by map' : teamView ? 'Team synergies' : 'Head-to-head');
@@ -93,13 +95,20 @@
   }
   let visible = $derived.by(() => {
     if (!limit) return names;
-    // Keep a focused civ in the grid without moving it ahead of higher win rates.
+    // Keep a focused civ in the grid without changing the order.
     if (names.indexOf(selected) >= limit) return [...names.slice(0, limit - 1), selected];
     return names.slice(0, limit);
   });
-  let columns = $derived(mapView ? (allMaps ? mapNames : mapNames.slice(0, 10)) : visible);
+  // Teammates share a result, so put the highest ranks at the top and right.
+  let columns = $derived(
+    mapView ? (allMaps ? mapNames : mapNames.slice(0, 10)) : teamView ? [...visible].reverse() : visible,
+  );
   let fitted = $derived(!mapView && !limit && !detailed && visible.length > 10);
-  let x = $state(untrack(() => (!mapView && columns.length > 1 ? 1 : 0))),
+  function initialColumn(row: number) {
+    if (mapView) return Math.max(0, columns.indexOf(sortMap));
+    return columns.length > 1 && visible[row] === columns[0] ? 1 : 0;
+  }
+  let x = $state(untrack(() => initialColumn(0))),
     y = $state(0);
   let grid: HTMLDivElement;
   let a = $derived(visible[y]),
@@ -128,16 +137,10 @@
     hide();
     await tick();
     y = Math.max(0, visible.indexOf(selected));
-    x = mapView ? Math.max(0, columns.indexOf(sortMap)) : y === 0 && columns.length > 1 ? 1 : 0;
+    x = initialColumn(y);
     grid.scrollTo(0, 0);
     if ((y || sortMap) && !fitted)
       grid.querySelector(`[data-pos="${y}-${x}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }
-  function switchView() {
-    teamView = !teamView;
-    metric = teamView ? 'delta' : 'rate';
-    bucket = -1;
-    reset();
   }
   function move(e: KeyboardEvent, i: number, j: number) {
     const d = (
@@ -163,7 +166,7 @@
     if (!grid.contains(e.target as Node)) hide();
   }}
 />
-<section class="panel heat" id={mapView ? 'map-matrix' : 'matchups'}>
+<section class="panel heat" {id} aria-label={title}>
   <div class="bar">
     <div>
       <h2>{title}</h2>
@@ -177,20 +180,23 @@
         </p>
       {:else if teamView}
         <p>
-          Synergy is the win rate together minus the expected win rate. <a href="/faq#synergy">
-            How it works ↗
-          </a>
+          {#if delta}
+            Synergy is the win rate together minus the expected win rate.
+            <a href="/faq#synergy">How it works ↗</a>
+          {:else}
+            Win rate together
+          {/if}
+        </p>
+        <p>
+          Sorted by {delta
+            ? 'positive minus negative pairings, excluding faded cells'
+            : 'overall win rate for this team size'} · Highest at the top and right
         </p>
       {:else}
         <p>Row win rate against each opponent · Highest overall win rates first</p>
       {/if}
     </div>
     <div class="tools">
-      {#if sizes.length}
-        <button class="zoom" type="button" onclick={switchView}>
-          {teamView ? 'Head-to-head' : 'Team synergies'}
-        </button>
-      {/if}
       {#if teamView}
         <select
           aria-label="Team size"
@@ -225,7 +231,7 @@
         </button>
       {/if}
       {#if cuts.length}<select
-          aria-label="Matchup Elo"
+          aria-label={teamView ? 'Team Elo' : 'Matchup Elo'}
           bind:value={bucket}
           onchange={() => {
             sortMap = '';
@@ -255,9 +261,9 @@
           </option>{/each}
       </select>
       <select aria-label="Matrix size" bind:value={limit} onchange={reset}>
-        <option value={10}>{sortMap ? 'Top 10' : 'Top 10 by win rate'}</option><option value={20}>
-          {sortMap ? 'Top 20' : 'Top 20 by win rate'}
-        </option><option value={0}> All civilizations </option>
+        <option value={10}>Top 10{limitLabel}</option>
+        <option value={20}>Top 20{limitLabel}</option>
+        <option value={0}> All civilizations </option>
       </select>
     </div>
   </div>
@@ -351,7 +357,7 @@
                     ? reading(cell, 'No baseline') + ', ' + cell.n + ' ' + unit
                     : 'no data'}"
                   onkeydown={(e) => move(e, i, j)}
-                  aria-describedby={tip && i === y && j === x ? 'matchup-tooltip' : undefined}
+                  aria-describedby={tip && i === y && j === x ? id + '-tooltip' : undefined}
                   onclick={(e) => {
                     if (
                       mapView &&
@@ -385,7 +391,7 @@
   {#if tip && a && b}
     <div
       class="tooltip"
-      id="matchup-tooltip"
+      id="{id}-tooltip"
       role="tooltip"
       class:above={tip.above}
       style:left={tip.left + 'px'}

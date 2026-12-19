@@ -84,7 +84,12 @@ function teamCell(pair: RecordCounts, left: RecordCounts, right: RecordCounts) {
   return together;
 }
 
-export function teamMatrix(rows: TeamRow[], size: number, bucket: number) {
+export function teamMatrix(
+  rows: TeamRow[],
+  size: number,
+  bucket: number,
+  order: 'rate' | 'synergy' = 'rate',
+) {
   const totals = new Map<string, RecordCounts>();
   const pairs = new Map<string, RecordCounts>();
   for (const row of rows) {
@@ -93,13 +98,21 @@ export function teamMatrix(rows: TeamRow[], size: number, bucket: number) {
     else add(pairs, row.name + '/' + row.partner, row.teams, row.wins);
   }
   const cells = new Map<string, Cell>();
+  const scores = new Map<string, number>();
   for (const [key, pair] of pairs) {
     const [a, b] = key.split('/');
     const value = teamCell(pair, totals.get(a)!, totals.get(b)!);
     cells.set(key, value);
     cells.set(b + '/' + a, value);
+    if (order !== 'synergy' || value.thin) continue;
+    const direction = synergyDirection(value);
+    scores.set(a, (scores.get(a) ?? 0) + direction);
+    scores.set(b, (scores.get(b) ?? 0) + direction);
   }
-  return { cells, names: rankedNames(totals) };
+  const names = rankedNames(totals);
+  // Stable sort keeps win rate and then name as tie breakers.
+  if (order === 'synergy') names.sort((a, b) => (scores.get(b) ?? 0) - (scores.get(a) ?? 0));
+  return { cells, names };
 }
 
 export function synergyDirection({ rate, baseline, margin }: Cell) {

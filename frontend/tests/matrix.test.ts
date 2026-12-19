@@ -52,6 +52,32 @@ test('synergy compares the pair with both civs apart after combining bands', () 
   expect(synergyDirection(missing)).toBe(0);
 });
 
+test('synergy order counts positive minus negative partners and breaks ties by team win rate then name', () => {
+  const rows: TeamRow[] = [
+    ...Object.entries({ f: 500, a: 500, b: 450, c: 550, d: 500, e: 500 }).map(([name, wins]) => ({
+      name,
+      partner: name,
+      size: 2,
+      bucket: 0,
+      teams: 1000,
+      wins,
+    })),
+    { name: 'a', partner: 'b', size: 2, bucket: 0, teams: 100, wins: 70 },
+    { name: 'a', partner: 'd', size: 2, bucket: 0, teams: 100, wins: 70 },
+    { name: 'c', partner: 'd', size: 2, bucket: 0, teams: 100, wins: 30 },
+    { name: 'c', partner: 'e', size: 2, bucket: 0, teams: 100, wins: 30 },
+    { name: 'e', partner: 'f', size: 2, bucket: 0, teams: 100, wins: 52 },
+    { name: 'c', partner: 'f', size: 2, bucket: 0, teams: 10, wins: 10 },
+  ];
+  const { cells, names } = teamMatrix(rows, 2, -1, 'synergy');
+  expect(synergyDirection(cells.get('e/f')!)).toBe(0);
+  expect(synergyDirection(cells.get('c/f')!)).toBe(1);
+  expect(names).toEqual(['a', 'b', 'd', 'f', 'e', 'c']);
+  const byRate = teamMatrix(rows, 2, -1);
+  expect(byRate.names).toEqual(['c', 'a', 'd', 'e', 'f', 'b']);
+  expect(byRate.cells).toEqual(cells);
+});
+
 test.each([
   [53, 52, 55, 55, 0],
   [53, 52, 80, 55, 1],

@@ -57,7 +57,7 @@ const assert = require('node:assert/strict');
       const verifyMatrix = async (expected) => {
         for (const group of ['thead', 'tbody']) {
           const axis = await p
-            .locator('.matrix ' + group + ' th a')
+            .locator('#matchups .matrix ' + group + ' th a')
             .evaluateAll((links) => links.map((a) => decodeURIComponent(a.pathname.split('/').pop())));
           assert.deepEqual(
             axis,
@@ -66,6 +66,7 @@ const assert = require('node:assert/strict');
         }
       };
       await go('/?patch=' + current);
+      assert.equal(await p.locator('#synergies, a[href="#synergies"]').count(), 0);
       await layout();
       await verifyMatrix(await population(current));
       const all = table.locator('tbody tr');
@@ -151,7 +152,7 @@ const assert = require('node:assert/strict');
       await p.getByLabel('Matchup Elo').selectOption('1');
       const upper = await population(null, 'arabia', 1200, 1700, 'team_random_map');
       await verifyMatrix(upper);
-      await p.getByLabel('Matrix size').selectOption('10');
+      await p.locator('#matchups').getByLabel('Matrix size').selectOption('10');
       await verifyMatrix(upper.slice(0, 10));
       console.log(
         width,
