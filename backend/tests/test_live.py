@@ -1,6 +1,7 @@
 import httpx
 import pytest
 
+from aoestats.db.summary import refresh
 from aoestats.integrations.relic import client as relic
 from aoestats.integrations.relic.lobbies import snapshot
 from aoestats.matches.ingest import ingest
@@ -30,6 +31,45 @@ def test_snapshot():
 
     with httpx.Client(transport=httpx.MockTransport(reply)) as client:
         assert snapshot(client, 2) == {i: (6, [123, 456]) for i in (1, 4, 5)}
+
+
+@pytest.mark.parametrize(
+    "legacy,custom,mode,size,title",
+    [
+        (2, 60, "death_match", 2, "Friday DM"),
+        (3, 61, "team_death_match", 4, "Team DM"),
+        (4, 61, "team_death_match", 6, ""),
+        (5, 61, "team_death_match", 8, None),
+    ],
+)
+def test_ranked_death_match_combines_lobbies_with_legacy_games(
+    conn, legacy, custom, mode, size, title
+):
+    rows = [row(1, custom, title), row(2, legacy, title), row(3, 0, title), row(4, 18)]
+    transport = httpx.MockTransport(lambda req: httpx.Response(200, json=[0, rows, []]))
+    with httpx.Client(transport=transport) as client:
+        live = snapshot(client)
+    assert live == {1: (custom, [123, 456])}
+
+    game = dict(match(1), maxplayers=size)
+    for key in ("matchhistorymember", "matchhistoryreportresults"):
+        pair = game[key]
+        game[key] = [dict(pair[i % 2], profile_id=7001 + i) for i in range(size)]
+    assert ingest(conn, dict(game, id=2, matchtype_id=legacy)) == "added"
+    refresh(conn)
+
+    lobbies.persist(conn, live)
+    lobbies.persist(conn, {})
+    lease, ids = jobs.claim(conn)
+    game.update(matchtype_id=custom, description=title)
+    assert jobs.finish(conn, lease, ids, {1: game}) == 1
+    assert ingest(conn, game) == "existing"
+    run = conn.exec_driver_sql
+    assert run("select mode, size from game").all() == [(mode, size)] * 2
+    totals = run(
+        "select mode, sum(games) from elo_stats where kind='maps' group by mode"
+    )
+    assert totals.all() == [(mode, 2)]
 
 
 @pytest.mark.parametrize(
@@ -134,7 +174,11 @@ def test_lookup_and_retry_limit(conn):
 def test_incomplete_details_then_complete(conn):
     lobbies.persist(conn, {1: (6, [])})
     lobbies.persist(conn, {})
-    for details, state in [({"id": 1}, "pending"), (match(1), "done")]:
+    for details, state in [
+        ({"id": 1}, "pending"),
+        (dict(match(1), description=None), "pending"),
+        (match(1), "done"),
+    ]:
         conn.exec_driver_sql("update live_match set due=now()")
         lease, ids = jobs.claim(conn)
         jobs.finish(conn, lease, ids, {1: details})

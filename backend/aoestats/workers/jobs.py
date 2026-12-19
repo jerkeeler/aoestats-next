@@ -18,6 +18,7 @@ from aoestats.db.mastery import rebuild
 from aoestats.db.summary import refresh
 from aoestats.integrations.news import fetch_releases
 from aoestats.integrations.relic.client import BATCH, COMMUNITY_URL, lookup
+from aoestats.matches.catalog import is_ranked_custom_dm
 from aoestats.matches.ingest import ingest
 from aoestats.workers import collector
 from aoestats.workers.match_count import publish_match_count
@@ -148,7 +149,10 @@ def finish(c, lease_id, ids, matches, problem="awaiting result"):
             result = "existing"
         elif mid in matches:
             match = matches[mid]
-            if match.get("matchtype_id") is None or not match.get("description"):
+            match_type = match.get("matchtype_id")
+            if match_type is None or (
+                not is_ranked_custom_dm(match_type) and not match.get("description")
+            ):
                 result = "awaiting match metadata"
             else:
                 result = ingest(c, match)

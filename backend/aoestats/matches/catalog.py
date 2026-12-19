@@ -19,8 +19,15 @@ modes = {
 }
 
 
+def is_ranked_custom_dm(match_type):
+    # Players choose the lobby title, so Relic's match type alone identifies ranked DM.
+    return match_type in (60, 61)
+
+
 def is_ranked(match_type, description):
-    return match_type in modes and description == "AUTOMATCH"
+    return match_type in modes and (
+        description == "AUTOMATCH" or is_ranked_custom_dm(match_type)
+    )
 
 
 def namespace(conf):

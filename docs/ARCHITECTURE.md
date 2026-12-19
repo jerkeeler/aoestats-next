@@ -25,6 +25,8 @@ flowchart TD
 
 ## Discovery and delivery
 
+**Death Match spans two matchmaking systems.** Relic assigns ranked custom lobbies to the same ladders as historical Death Match games. The [catalog](../backend/aoestats/matches/data/relic_match_types.toml) groups types 2 and 60 under `death_match` and types 3–5 and 61 under `team_death_match`. Players choose lobby titles, so [ranked detection](../backend/aoestats/matches/catalog.py) accepts types 60 and 61 regardless of the description. All other supported types still require `AUTOMATCH`.
+
 **Two collectors cover different gaps.** [Lobby snapshots](../backend/aoestats/integrations/relic/lobbies.py) detect games quickly. The [poller](../backend/aoestats/workers/lobbies.py) compares complete scans because a missing page could otherwise make hundreds of games appear to end at once. A rejected, malformed, repeating or capped scan leaves the previous snapshot intact. A successful empty response can still be misleading. Check the build settings and session if a busy period suddenly shows zero lobbies.
 
 The [ladder collector](../backend/aoestats/workers/collector.py) checks top profiles and advances saved pages across eight ladders. It fetches recent histories for changed or stale profiles. A 15-minute sweep can recover matches missed between scans or during outages. Its history window is finite, so collection cannot guarantee every ranked game. The [local lobby-only setup](LOCAL-LIVE.md) deliberately disables this sweep to measure the lobby path in isolation.
