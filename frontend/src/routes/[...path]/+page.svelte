@@ -51,6 +51,8 @@
   });
   const links = ['civs', 'maps', 'insights'];
   let home = $derived(data.ranked && data.page === 'civs' && !data.detail);
+  let teamLadder = $derived(home && f.mode.includes('team_'));
+  let hasTeammates = $derived(data.teams.some((r) => r.name !== r.partner));
   let expanded = $state(false);
   let title = $derived(
     data.detail
@@ -427,11 +429,9 @@
           <Highlights rows={data.rows} {query} detail={data.detail} />
           {#if home}
             <div class="jump">
-              <a href="#rankings">Civilization rankings</a><a href="#matchups">Head-to-head ↓</a><a
-                href="/maps{query}"
-              >
-                All maps →
-              </a>
+              <a href="#rankings">Civilization rankings</a><a href="#matchups">Head-to-head ↓</a>
+              {#if teamLadder}<a href="#synergies">Team synergies ↓</a>{/if}
+              <a href="/maps{query}">All maps →</a>
             </div>
           {/if}
         {/if}
@@ -440,7 +440,7 @@
             <a href="#rankings">Map rankings</a><a href="#map-matrix">Civilizations by map ↓</a>
           </div>
         {/if}
-        {#if data.detail && data.teams.some((r) => r.name !== r.partner)}
+        {#if data.detail && hasTeammates}
           <div class="jump"><a href="#history">History</a><a href="#synergies">Team synergies ↓</a></div>
         {/if}
         {#if data.mastery}
@@ -534,7 +534,15 @@
         </div>
         {#key query}
           {#if home}
-            <HeatMap pairs={data.pairs} teams={data.teams} rows={data.rows.civs} {query} cuts={f.cuts} />
+            <HeatMap pairs={data.pairs} rows={data.rows.civs} {query} cuts={f.cuts} />
+            {#if hasTeammates}
+              <HeatMap teams={data.teams} rows={data.rows.civs} {query} cuts={f.cuts} />
+            {:else if teamLadder}
+              <section class="panel" id="synergies">
+                <h2>Team synergies</h2>
+                <p>No teams paired different civilizations for these filters.</p>
+              </section>
+            {/if}
           {:else if data.mapPicks.length}
             <HeatMap maps={data.mapPicks} rows={data.rows.maps} {query} cuts={f.cuts} />
           {/if}
