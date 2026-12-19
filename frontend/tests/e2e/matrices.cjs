@@ -95,10 +95,19 @@ const assert = require('node:assert/strict');
       await pair.scrollIntoViewIfNeeded();
       if (width === 390) await pair.tap();
       else await pair.hover();
-      await tip.getByText(/Apart/).waitFor();
+      await tip.getByText(/Expected/).waitFor();
+      const synergy = label.split(', ')[1];
+      assert.match(synergy, /^[+-]?\d+\.\d ±\d+\.\d pp$/);
+      assert((await tip.innerText()).includes(synergy));
+      assert((await p.locator('.duel').innerText()).includes(synergy));
+      // Britons–Franks falls inside the margin. Britons–Mongols falls below it.
+      const mongols = grid.locator('button[aria-label^="Britons with Mongols"]');
+      assert.equal(await pair.evaluate((el) => el.style.getPropertyValue('--amount')), '0');
+      assert.notEqual(await mongols.evaluate((el) => el.style.getPropertyValue('--amount')), '0');
       await layout();
       await measure.selectOption('rate');
       assert.match(await pair.getAttribute('aria-label'), /%/);
+      assert.notEqual(await pair.evaluate((el) => el.style.getPropertyValue('--amount')), '0');
       await p.getByRole('button', { name: 'Head-to-head' }).click();
       assert(await grid.locator('button[aria-label^="Britons vs Franks"]').count());
       await go('/civs/britons?patch=all&mode=team_random_map&cuts=1200');
@@ -115,8 +124,12 @@ const assert = require('node:assert/strict');
       assert(all.length > 10);
       assert.deepEqual(top, all.slice(0, 10));
       const franks = table.locator('tbody tr').filter({ hasText: 'Franks' });
-      assert.equal(await franks.locator('td').last().innerText(), label.split(', ')[1]);
-      for (const [column, title] of ['Teammate', 'Teams', 'Together', 'Apart', 'Synergy'].entries()) {
+      const scoreCell = franks.locator('td').last();
+      assert.equal(await scoreCell.innerText(), synergy);
+      assert.equal(await scoreCell.evaluate((el) => el.matches('.win, .loss')), false);
+      assert(await table.locator('tbody tr').filter({ hasText: 'Mongols' }).locator('.loss').isVisible());
+      assert(await table.evaluate((el) => el.scrollWidth <= el.parentElement.clientWidth));
+      for (const [column, title] of ['Teammate', 'Teams', 'Together', 'Expected', 'Synergy'].entries()) {
         const header = table.locator('th').nth(column);
         const button = header.getByRole('button', { name: new RegExp('^' + title) });
         for (const ascending of [column === 0, column !== 0]) {

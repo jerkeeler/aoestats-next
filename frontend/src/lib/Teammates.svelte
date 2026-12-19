@@ -1,6 +1,6 @@
 <script lang="ts">
   import { band, displayName } from './filters';
-  import { difference, teamMatrix, type TeamRow } from './matrix';
+  import { difference, synergyDirection, teamMatrix, type TeamRow } from './matrix';
   import TableExpansion, { previewSize } from './TableExpansion.svelte';
   import Crest from './Crest.svelte';
 
@@ -19,7 +19,7 @@
     ['name', 'Teammate'],
     ['teams', 'Teams'],
     ['rate', 'Together'],
-    ['baseline', 'Apart'],
+    ['baseline', 'Expected'],
     ['synergy', 'Synergy'],
   ] as const;
   type Metric = (typeof columns)[number][0];
@@ -59,7 +59,8 @@
       <div>
         <h2>Team synergies</h2>
         <p>
-          Win rate with {displayName(detail)} compared with the average when apart.
+          Synergy compares the win rate with {displayName(detail)} to the expected win rate. ± shows the approximate
+          95% margin.
           <a href="/faq#synergy">How it works ↗</a>
         </p>
       </div>
@@ -100,7 +101,8 @@
           </tr>
         </thead>
         <tbody>
-          {#each shown as { name, cell, synergy }}
+          {#each shown as { name, cell }}
+            {@const direction = synergyDirection(cell)}
             <tr>
               <td>
                 <a class="entity" href="/civs/{encodeURIComponent(name)}{query}">
@@ -112,10 +114,7 @@
               </td>
               <td>{cell.rate.toFixed(1)}%</td>
               <td>{cell.baseline === undefined ? '—' : cell.baseline.toFixed(1) + '%'}</td>
-              <td
-                class:win={synergy !== undefined && synergy > 0}
-                class:loss={synergy !== undefined && synergy < 0}
-              >
+              <td class:win={direction > 0} class:loss={direction < 0}>
                 {difference(cell)}
               </td>
             </tr>
@@ -170,6 +169,11 @@
     td {
       padding: 5px 3px;
       font-size: 11px;
+    }
+    td:last-child {
+      width: 10ch;
+      white-space: normal;
+      text-wrap: balance;
     }
     .entity {
       font-size: 12px;

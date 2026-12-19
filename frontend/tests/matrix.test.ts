@@ -1,5 +1,12 @@
 import { expect, test } from 'vitest';
-import { difference, mapMatrix, opponentMatrix, teamMatrix, type TeamRow } from '../src/lib/matrix';
+import {
+  difference,
+  mapMatrix,
+  opponentMatrix,
+  synergyDirection,
+  teamMatrix,
+  type TeamRow,
+} from '../src/lib/matrix';
 import { TeamCounts } from '../src/lib/server/teams';
 
 test('map rates use all selected picks on that map, and each civ’s own weighted baseline', () => {
@@ -11,6 +18,7 @@ test('map rates use all selected picks on that map, and each civ’s own weighte
   ];
   const { cells, names } = mapMatrix(rows, -1);
   expect(names).toEqual(['b', 'a']);
+  expect(difference(cells.get('a/arena')!)).toBe('-10.0 pp');
   expect(cells.get('a/arena')).toEqual({ n: 30, w: 12, rate: 40, baseline: 50, share: 50, thin: false });
   expect(mapMatrix(rows, 0).cells.get('a/arena')).toMatchObject({ rate: 60, share: 100 });
   expect(opponentMatrix([{ name: 'a', opponent: 'b', pairs: 5, wins: 3, bucket: 1 }], 1).get('a/b')).toEqual({
@@ -32,11 +40,46 @@ test('synergy compares the pair with both civs apart after combining bands', () 
   ];
   const { cells } = teamMatrix(rows, 2, -1);
   const pair = cells.get('a/b')!;
-  expect(pair).toEqual({ n: 20, w: 10, rate: 50, thin: false, baseline: 40 });
-  expect(difference(pair)).toBe('+10.0 pp');
+  expect(pair).toMatchObject({ n: 20, w: 10, rate: 50, thin: false, baseline: 30 });
+  expect(pair.margin).toBeCloseTo(196 * Math.sqrt(0.25 / 20 + 0.21 / 40 + 0.25 / 20));
+  expect(difference(pair)).toBe('+20.0 ±34.1 pp');
+  expect(synergyDirection(pair)).toBe(0);
   expect(cells.get('b/a')).toBe(pair);
   expect(cells.has('a/a')).toBe(false);
-  expect(difference(teamMatrix(rows, 2, 0).cells.get('a/b')!)).toBe('—');
+  const missing = teamMatrix(rows, 2, 0).cells.get('a/b')!;
+  expect(missing.margin).toBeUndefined();
+  expect(difference(missing)).toBe('—');
+  expect(synergyDirection(missing)).toBe(0);
+});
+
+test.each([
+  [53, 52, 55, 55, 0],
+  [53, 52, 80, 55, 1],
+  [53, 52, 30, 55, -1],
+  [90, 80, 70, 100, -1],
+  [15, 25, 30, 0, 1],
+])('uses both advantages apart (%i, %i) to evaluate %i wins together', (a, b, wins, expected, direction) => {
+  const rows = [
+    { name: 'a', partner: 'a', size: 4, bucket: 0, teams: 200, wins: a + wins },
+    { name: 'b', partner: 'b', size: 4, bucket: 0, teams: 200, wins: b + wins },
+    { name: 'a', partner: 'b', size: 4, bucket: 0, teams: 100, wins },
+  ];
+  const pair = teamMatrix(rows, 4, 0).cells.get('a/b')!;
+  expect(pair.baseline).toBe(expected);
+  expect(synergyDirection(pair)).toBe(direction);
+});
+
+test('keeps uncertainty for one win together and unanimous results apart', () => {
+  const rows = [
+    { name: 'a', partner: 'a', size: 3, bucket: 0, teams: 2, wins: 2 },
+    { name: 'b', partner: 'b', size: 3, bucket: 0, teams: 2, wins: 1 },
+    { name: 'a', partner: 'b', size: 3, bucket: 0, teams: 1, wins: 1 },
+  ];
+  const pair = teamMatrix(rows, 3, 0).cells.get('a/b')!;
+  expect(pair.thin).toBe(true);
+  expect(pair.margin).toBeCloseTo((Math.sqrt(3) * 100 * 1.96 ** 2) / (1 + 1.96 ** 2));
+  expect(synergyDirection(pair)).toBe(0);
+  expect(synergyDirection({ ...pair, margin: 50 })).toBe(0);
 });
 
 test.each([3, 4])('Teams of %i count distinct pairs on both sides regardless of seat order', (size) => {

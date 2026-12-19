@@ -285,13 +285,20 @@
       <h2 id="synergy">How do team synergies work?</h2>
       <p>
         We count each distinct pair of civilizations once per team, even if two teammates pick the same civ.
-        We compare 2v2, 3v3 and 4v4 separately. For each civ we calculate its win rate on teams without the
-        other civ. We average those two rates to get the baseline. If either civ never played apart, we show a
-        dash.
+        We compare 2v2, 3v3 and 4v4 separately using your filters. For each civ we calculate its win rate on
+        teams without the other civ. If either civ never played apart, we show a dash for expected win rate
+        and synergy.
       </p>
       <p>
-        A pair winning 54% together against a 51% baseline has +3 percentage points (pp) of synergy. Map
-        preferences, player skill and other teammates can also explain the difference.
+        We start at 50% and add each civ’s difference from 50% when apart. For example, if two civs win 53%
+        and 52% apart, we expect them to win 55% together. We keep the expected win rate between 0% and 100%.
+        If they win 58% together, their synergy is +3 percentage points (pp).
+      </p>
+      <p>
+        The ± value gives an approximate 95% margin based on all three win rates. We use neutral colors when
+        the interval includes zero. For example, +3 ±4 pp spans −1 to +7 pp. Teams can share a match and
+        players can appear repeatedly, so the margin may understate uncertainty. Map preferences, player skill
+        and other teammates can also explain the difference.
       </p>
       <h2 id="confidence">What does the 95% confidence interval mean?</h2>
       <p>

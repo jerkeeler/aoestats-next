@@ -1,3 +1,4 @@
+import { interval } from './interval';
 import type { Pair } from './server/stats';
 
 export type MapPick = { name: string; map: string; bucket: number; picks: number; wins: number };
@@ -10,7 +11,13 @@ export type TeamRow = {
   wins: number;
 };
 type RecordCounts = { n: number; w: number };
-export type Cell = RecordCounts & { rate: number; baseline?: number; share?: number; thin: boolean };
+export type Cell = RecordCounts & {
+  rate: number;
+  baseline?: number;
+  margin?: number;
+  share?: number;
+  thin: boolean;
+};
 
 function add(counts: Map<string, RecordCounts>, key: string, n: number, w: number) {
   const total = counts.get(key) ?? { n: 0, w: 0 };
@@ -59,6 +66,24 @@ function rankedNames(totals: Map<string, RecordCounts>) {
   );
 }
 
+function rateMargin({ n, w, rate }: Cell) {
+  // At either extreme the normal approximation gives zero width. Use the Wilson distance instead.
+  if (w === 0 || w === n) return interval(0, n)[1];
+  return 1.96 * Math.sqrt((rate * (100 - rate)) / n);
+}
+
+function teamCell(pair: RecordCounts, left: RecordCounts, right: RecordCounts) {
+  const together = cell(pair);
+  // Exclude shared teams from both individual win rates.
+  if (left.n === pair.n || right.n === pair.n) return { ...together, thin: true };
+  const a = cell({ n: left.n - pair.n, w: left.w - pair.w });
+  const b = cell({ n: right.n - pair.n, w: right.w - pair.w });
+  together.baseline = Math.min(100, Math.max(0, a.rate + b.rate - 50));
+  together.margin = Math.hypot(rateMargin(together), rateMargin(a), rateMargin(b));
+  together.thin ||= a.thin || b.thin;
+  return together;
+}
+
 export function teamMatrix(rows: TeamRow[], size: number, bucket: number) {
   const totals = new Map<string, RecordCounts>();
   const pairs = new Map<string, RecordCounts>();
@@ -70,22 +95,21 @@ export function teamMatrix(rows: TeamRow[], size: number, bucket: number) {
   const cells = new Map<string, Cell>();
   for (const [key, pair] of pairs) {
     const [a, b] = key.split('/');
-    const left = totals.get(a)!,
-      right = totals.get(b)!;
-    const value = cell(pair);
-    // Exclude shared teams from both individual win rates.
-    const n = left.n - pair.n,
-      m = right.n - pair.n;
-    if (n && m) value.baseline = 50 * ((left.w - pair.w) / n + (right.w - pair.w) / m);
-    value.thin ||= n < 20 || m < 20;
+    const value = teamCell(pair, totals.get(a)!, totals.get(b)!);
     cells.set(key, value);
     cells.set(b + '/' + a, value);
   }
   return { cells, names: rankedNames(totals) };
 }
 
+export function synergyDirection({ rate, baseline, margin }: Cell) {
+  if (baseline === undefined || margin === undefined || Math.abs(rate - baseline) <= margin) return 0;
+  return Math.sign(rate - baseline);
+}
+
 export function difference(value: Cell) {
   if (value.baseline === undefined) return '—';
   const delta = (value.rate - value.baseline).toFixed(1);
-  return (Number(delta) > 0 ? '+' : '') + delta + ' pp';
+  const margin = value.margin === undefined ? '' : ' ±' + value.margin.toFixed(1);
+  return (Number(delta) > 0 ? '+' : '') + delta + margin + ' pp';
 }

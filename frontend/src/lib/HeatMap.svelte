@@ -10,6 +10,7 @@
     opponentMatrix,
     teamMatrix,
     difference,
+    synergyDirection,
     type Cell,
     type MapPick,
     type TeamRow,
@@ -79,6 +80,11 @@
   function format(value: number, digits = 1) {
     if (delta) return (Number(value.toFixed(digits)) > 0 ? '+' : '') + value.toFixed(digits) + ' pp';
     return value.toFixed(digits) + '%';
+  }
+  function reading(cell: Cell, missing: string) {
+    const value = measure(cell);
+    if (value === undefined) return missing;
+    return delta ? difference(cell) : format(value);
   }
   function civLink(name: string, map: string) {
     const params = new URLSearchParams(query);
@@ -171,7 +177,7 @@
         </p>
       {:else if teamView}
         <p>
-          Synergy compares win rate together with average win rate apart. <a href="/faq#synergy">
+          Synergy is the win rate together minus the expected win rate. <a href="/faq#synergy">
             How it works ↗
           </a>
         </p>
@@ -263,18 +269,19 @@
         <a href="/{mapView ? 'maps' : 'civs'}/{encodeURIComponent(b)}{mapView ? mapQuery(query) : query}">
           <Crest name={b} kind={mapView ? 'maps' : 'civs'} size={24} />{displayName(b)}
         </a>
-        {#if current}
-          {@const value = measure(current)}
-          <strong>{value === undefined ? '—' : format(value)}</strong><small>
+        <small class:synergy={teamView && delta}>
+          {#if current}
+            <strong>{reading(current, '—')}</strong>
             {current.w}W · {current.n - current.w}L
-          </small>{:else}<small>No data</small>{/if}
+          {:else}No data{/if}
+        </small>
       </div>
     {/if}
     <small>
       {delta ? '−10 pp' : metric === 'share' ? '0%' : '25%'} <i class:share={metric === 'share'}></i>
-      {delta ? '+10 pp' : metric === 'share' ? '10%' : '75%'} · Faded below 20 {unit}{teamView
-        ? ' together or apart'
-        : ''}
+      {delta ? '+10 pp' : metric === 'share' ? '10%' : '75%'}
+      <span>Faded below 20 {unit}{teamView ? ' together or apart' : ''}</span>
+      {#if teamView && delta}<span>Neutral when the 95% interval includes zero</span>{/if}
     </small>
   </div>
   <div
@@ -323,6 +330,7 @@
             {#each columns as opp, j}
               {@const cell = matrix.get(name + '/' + opp)}
               {@const value = measure(cell)}
+              {@const neutral = teamView && delta && cell && !synergyDirection(cell)}
               {@const offset = (value ?? 0) - (metric === 'rate' ? 50 : 0)}
               <td>
                 <button
@@ -336,11 +344,11 @@
                     : offset >= 0
                       ? 'var(--win)'
                       : 'var(--loss)'}
-                  style:--amount={value === undefined
+                  style:--amount={value === undefined || neutral
                     ? 0
                     : Math.min(1, Math.abs(offset) / (metric === 'rate' ? 25 : 10))}
                   aria-label="{displayName(name)} {relation} {displayName(opp)}, {cell
-                    ? (value === undefined ? 'No baseline' : format(value)) + ', ' + cell.n + ' ' + unit
+                    ? reading(cell, 'No baseline') + ', ' + cell.n + ' ' + unit
                     : 'no data'}"
                   onkeydown={(e) => move(e, i, j)}
                   aria-describedby={tip && i === y && j === x ? 'matchup-tooltip' : undefined}
@@ -406,9 +414,9 @@
           <small>Win rate 95% CI · {ci[0].toFixed(1)}–{ci[1].toFixed(1)}%</small>
         {:else if teamView}
           <small>
-            Apart {current.baseline === undefined ? '—' : current.baseline.toFixed(1) + '%'}
-            <span>{difference(current)}</span>
+            Expected {current.baseline === undefined ? '—' : current.baseline.toFixed(1) + '%'}
           </small>
+          <small>Synergy <span>{difference(current)}</span></small>
         {/if}
       {:else}<small>No {unit} for these filters</small>{/if}
     </div>
@@ -454,6 +462,7 @@
   }
   strong {
     color: var(--accent);
+    font-size: 14px;
     margin-left: 5px;
   }
   small {
@@ -598,6 +607,13 @@
     .duel {
       font-size: 12px;
       gap: 4px;
+    }
+    .duel .synergy {
+      flex-basis: 100%;
+    }
+    .duel strong {
+      margin-left: 0;
+      font-size: 12px;
     }
     td button {
       height: 36px;
