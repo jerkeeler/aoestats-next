@@ -97,9 +97,12 @@ async function checkPreviews(browser, origin) {
     const creator = page.locator('footer').getByRole('link', { name: 'jerbot' });
     assert.equal(await creator.getAttribute('href'), 'https://jerbot.games');
     assert.match(await page.locator('.highlights').innerText(), /Most played map[\s\S]*\d+\.\d% of games/);
-    assert.match(response.headers()['content-security-policy'], /frame-ancestors 'none'/);
-    assert.match(response.headers()['content-security-policy'], /script-src [^;]*'nonce-/);
-    assert.equal(await page.locator('script[src*="plausible"]').count(), 0);
+    const csp = response.headers()['content-security-policy'];
+    assert.match(csp, /frame-ancestors 'none'/);
+    assert.match(csp, /script-src [^;]*'nonce-/);
+    assert.match(csp, /script-src [^;]*https:\/\/stats\.aoestats\.io\/js\/script\.js/);
+    assert.match(csp, /connect-src [^;]*https:\/\/stats\.aoestats\.io\/api\/event/);
+    assert.equal(await page.locator('script[src^="https://stats.aoestats.io/"]').count(), 0);
     assert.equal(await page.evaluate(() => typeof window.plausible), 'undefined');
     assert(scripts.length > 0);
     const privateData =
