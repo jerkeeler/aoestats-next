@@ -1,2 +1,2 @@
-export const plausibleScript = 'https://plausible.io/js/pa-uQEnV_XpTcvavrTxfoYm9.js';
-export const plausibleEndpoint = 'https://plausible.aomstats.io/api/event';
+export const plausibleScript = 'https://stats.aoestats.io/js/script.js';
+export const plausibleEndpoint = 'https://stats.aoestats.io/api/event';
